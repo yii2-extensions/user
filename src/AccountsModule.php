@@ -1,0 +1,46 @@
+<?php
+
+declare(strict_types=1);
+
+namespace yii2\extensions\user;
+
+use yii\base\Module;
+use yii2\extensions\user\session\LoginAdmission;
+
+/**
+ * Mounts standalone account routes for a Yii 22 web application.
+ */
+final class AccountsModule extends Module
+{
+    /**
+     * Namespace that Yii searches for the module's standalone account actions.
+     */
+    public string|null $actionNamespace = 'yii2\extensions\user\session\action';
+
+    /**
+     * @var string Route used when the module URL does not specify an action.
+     */
+    public $defaultRoute = 'login';
+
+    /**
+     * Policy consulted after password verification. Login requires a configured policy.
+     */
+    public LoginAdmission|null $loginAdmission = null;
+
+    /**
+     * PHP view file or Yii alias for the login form, or `null` to use the packaged form.
+     * The view receives the submission URL and a flag indicating whether sign-in failed.
+     */
+    public string|null $loginView = null;
+
+    /**
+     * Absolute Yii route for successful login. Set it in host configuration, not from request input.
+     */
+    public string $signedInRoute = '/site/index';
+
+    /**
+     * PHP layout file or Yii alias, or `null` to use the packaged layout.
+     * The layout receives the rendered form in `$content`.
+     */
+    public string|null $viewLayout = null;
+}

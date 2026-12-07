@@ -1,34 +1,43 @@
+---
 on:
-  pull_request:
+  pull_request: &ignore-paths
     paths-ignore:
-      - 'docs/**'
-      - 'README.md'
-      - 'CHANGELOG.md'
-      - '.gitignore'
-      - '.gitattributes'
-      - 'infection.json.dist'
-      - 'psalm.xml'
+      - "docs/**"
+      - "README.md"
+      - "CHANGELOG.md"
 
-  push:
-    paths-ignore:
-      - 'docs/**'
-      - 'README.md'
-      - 'CHANGELOG.md'
-      - '.gitignore'
-      - '.gitattributes'
-      - 'infection.json.dist'
-      - 'psalm.xml'
+  push: *ignore-paths
 
 name: build
 
+permissions:
+  contents: read
+
 jobs:
   phpunit:
-    uses: php-forge/actions/.github/workflows/codeception.yml@main
+    name: PHPUnit tests
+    uses: yii2-framework/actions/.github/workflows/phpunit.yml@1a1132f393d2572abaf9cc1fe75c5c86fce8c211 # v2.0.8
     with:
-      codeception-command: |
-        ./tests/bin/yii migrate/up --migrationPath=@yii-user/migration --interactive=0
-        vendor/bin/codecept run --coverage-xml
-      os: >-
-        ['ubuntu-latest']
-      php: >-
-        ['8.1', '8.2', '8.3']
+      composer-version: "2.10.3"
+      coverage-driver: none
+      extensions: dom, filter, json, libxml, mbstring, openssl, sodium, tokenizer, xmlwriter, zip, zlib
+      os: '["ubuntu-latest"]'
+      php-version: "[8.3, 8.4, 8.5]"
+
+  phpunit-next:
+    name: PHPUnit tests (experimental PHP 8.6)
+    uses: yii2-framework/actions/.github/workflows/phpunit.yml@1a1132f393d2572abaf9cc1fe75c5c86fce8c211 # v2.0.8
+    with:
+      # HTML Purifier does not yet declare support for PHP 8.6.
+      composer-flags: >-
+        --prefer-dist
+        --no-interaction
+        --no-progress
+        --optimize-autoloader
+        --ansi
+        --ignore-platform-req=php+
+      composer-version: "2.10.3"
+      coverage-driver: none
+      extensions: dom, filter, json, libxml, mbstring, openssl, sodium, tokenizer, xmlwriter, zip, zlib
+      os: '["ubuntu-latest"]'
+      php-version: "[8.6]"
