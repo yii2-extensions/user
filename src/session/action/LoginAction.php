@@ -97,6 +97,7 @@ final class LoginAction extends AccountAction
             $this,
         );
     }
+
     /**
      * @return list<string> The browser methods accepted by login.
      */

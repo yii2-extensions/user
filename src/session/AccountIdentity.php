@@ -27,7 +27,8 @@ final readonly class AccountIdentity implements IdentityInterface
         private int|string $id,
         #[SensitiveParameter]
         private string $authKey,
-    ) {}
+    ) {
+    }
 
     /**
      * Builds the common identity query for confirmed, unblocked accounts.
@@ -54,9 +55,7 @@ final readonly class AccountIdentity implements IdentityInterface
     public static function db(): Connection
     {
         /** @var Connection $db */
-        $db = Yii::$app->get('db');
-
-        return $db;
+        return Yii::$app->get('db');
     }
 
     /**

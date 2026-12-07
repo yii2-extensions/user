@@ -44,6 +44,7 @@ final class LogoutAction extends AccountAction
             false,
         );
     }
+
     /**
      * @return list<string> The browser methods accepted by logout.
      */
