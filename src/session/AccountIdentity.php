@@ -54,8 +54,7 @@ final readonly class AccountIdentity implements IdentityInterface
      */
     public static function db(): Connection
     {
-        /** @var Connection $db */
-        return Yii::$app->get('db');
+        return Yii::$app->getDb();
     }
 
     /**
