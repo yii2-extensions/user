@@ -35,7 +35,7 @@ final class AccountLoginTest extends TestCase
                 'modules' => [
                     'account' => [
                         'class' => AccountsModule::class,
-                        'loginAdmission' => new class implements LoginAdmission {
+                        'loginAdmission' => new class () implements LoginAdmission {
                             public function decide(AccountIdentity $identity): LoginDecision
                             {
                                 return LoginDecision::Deny;
@@ -63,7 +63,8 @@ final class AccountLoginTest extends TestCase
         $markup = $app->runAction('account/login');
 
         self::assertInstanceOf(
-            LoginAction::class, $app->requestedAction,
+            LoginAction::class,
+            $app->requestedAction,
             'The route must resolve to the package action.',
         );
         self::assertIsString(
