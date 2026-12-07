@@ -1,128 +1,52 @@
 {
     "name": "yii2-extensions/user",
     "type": "yii2-extension",
-    "description": "Flexible user registration and authentication module for Yii 2.0",
+    "description": "Standalone account sessions for Yii 22.0",
     "keywords": [
         "yii2",
         "module",
         "user management"
     ],
     "license": "mit",
-    "minimum-stability": "dev",
     "prefer-stable": true,
     "require": {
-        "php": ">=8.1",
-        "ext-filter": "*",
-        "npm-asset/fortawesome--fontawesome-free": "^6.4",
-        "oomphinc/composer-installers-extender": "^2.0",
-        "php-forge/helpers": "dev-main",
-        "php-forge/html": "dev-main",
-        "sjaakp/yii2-icon": "^1.0",
-        "yii2-extensions/authclient": "dev-main",
-        "yii2-extensions/bootstrap5": "dev-main",
-        "yii2-extensions/core-library": "dev-main",
-        "yii2-extensions/httpclient": "dev-main",
-        "yiisoft/security": "^1.0",
-        "yiisoft/yii2": "^2.2",
-        "yiisoft/yii2-symfonymailer": "^3.0"
+        "php": ">=8.3",
+        "ui-awesome/html": "^0.7",
+        "yiisoft/yii2": "^22.0@dev"
     },
     "require-dev": {
-        "codeception/c3": "^2.9",
-        "codeception/codeception": "^5.0.0",
-        "codeception/lib-innerbrowser": "^4.0",
-        "codeception/module-asserts": "^3.0",
-        "codeception/module-filesystem": "^3.0",
-        "codeception/module-phpbrowser": "*",
-        "codeception/module-yii2": "^1.1",
-        "codeception/stub": "^4.1",
-        "codeception/verify": "^3.0",
-        "php-forge/support": "dev-main",
-        "maglnet/composer-require-checker": "^4.6",
-        "symfony/browser-kit": "^6.3",
-        "symfony/process": "^6.3",
-        "yii2-extensions/app-basic": "dev-main",
-        "yii2-extensions/phpstan": "dev-main",
-        "yiisoft/config": "^1.4"
+        "maglnet/composer-require-checker": "^4.20",
+        "php-forge/foxy": "^0.4",
+        "phpstan/phpstan": "^2.2",
+        "phpunit/phpunit": "^12.5",
+        "yii2-extensions/phpstan": "^0.6"
     },
     "autoload": {
         "psr-4": {
-            "Yii\\User\\": "src"
-        }
-    },
-    "autoload-dev": {
-        "psr-4": {
-            "Yii\\User\\Tests\\": "tests"
+            "Yii\\User\\": "src/"
         }
     },
     "extra": {
+        "skills": {
+            "source": "skills"
+        },
         "branch-alias": {
             "dev-main": "1.0.x-dev"
-        },
-        "config-plugin": {
-            "web": "web/*.php",
-            "params": "params.php"
-        },
-        "config-plugin-options": {
-            "package-types": [
-                "composer-plugin",
-                "library",
-                "yii2-extension"
-            ],
-            "source-directory": "config"
-        },
-        "config-plugin-environments": {
-            "tests": {
-                "common": "tests/common/*.php",
-                "console": [
-                    "$common",
-                    "tests/console/*.php"
-                ],
-                "web": [
-                    "$common",
-                    "$yii2-bootstrap5",
-                    "$yii2-core-library",
-                    "web/*.php",
-                    "tests/web/*.php"
-                ],
-                "params": "params.php",
-                "params-console": "$params",
-                "params-web": [
-                    "$params",
-                    "tests/params-web.php"
-                ]
-            }
-        },
-        "installer-types": [
-            "bower-asset",
-            "npm-asset"
-        ],
-        "installer-paths": {
-            "./node_modules/{$name}/": [
-                "type:bower-asset",
-                "type:npm-asset"
-            ]
         }
     },
     "config": {
         "sort-packages": true,
         "allow-plugins": {
-            "yiisoft/yii2-composer": true,
-            "codeception/c3": true,
-            "yiisoft/config": true,
-            "composer/installers": true,
-            "oomphinc/composer-installers-extender": true
+            "php-forge/foxy": true,
+            "yiisoft/yii2-composer": true
+        },
+        "foxy": {
+            "manager": "native"
         }
     },
     "scripts": {
-        "check-dependencies": "composer-require-checker",
-        "mutation": "roave-infection-static-analysis-plugin",
-        "phpstan": "phpstan",
+        "check-dependencies": "composer-require-checker check",
+        "phpstan": "phpstan analyse --no-progress --memory-limit=512M",
         "test": "phpunit"
-    },
-    "repositories": [
-        {
-            "type": "composer",
-            "url": "https://asset-packagist.org"
-        }
-    ]
+    }
 }

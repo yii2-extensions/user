@@ -1,90 +1,103 @@
 <p align="center">
     <a href="https://github.com/yii2-extensions/user" target="_blank">
-        <img src="https://www.yiiframework.com/image/yii_logo_light.svg" height="100px;">
+        <img src="https://www.yiiframework.com/image/yii_logo_light.svg" height="100" alt="Yii logo">
     </a>
-    <h1 align="center">User extension for Yii2.</h1>
-    <br>
 </p>
+<h1 align="center">User</h1>
+<p align="center"><strong>Account sessions for Yii 22.0</strong><br>
+Sign users in and out with standalone actions. No controller map required.</p>
 
 <p align="center">
-    <a href="https://www.php.net/releases/8.1/en.php" target="_blank">
-        <img src="https://img.shields.io/badge/PHP-%3E%3D8.1-787CB5" alt="php-version">
-    </a>
-    <a href="https://github.com/yiisoft/yii2/tree/2.2" target="_blank">
-        <img src="https://img.shields.io/badge/Yii2%20version-2.2-blue" alt="yii2-version">
-    </a>
     <a href="https://github.com/yii2-extensions/user/actions/workflows/build.yml" target="_blank">
-        <img src="https://github.com/yii2-extensions/user/actions/workflows/build.yml/badge.svg" alt="PHPUnit">
-    </a>
-    <a href="https://codecov.io/gh/yii2-extensions/user" target="_blank">
-        <img src="https://codecov.io/gh/yii2-extensions/user/branch/main/graph/badge.svg?token=MF0XUGVLYC" alt="Codecov">
+        <img src="https://img.shields.io/github/actions/workflow/status/yii2-extensions/user/build.yml?style=for-the-badge&label=Build&logo=github" alt="Build">
     </a>
     <a href="https://github.com/yii2-extensions/user/actions/workflows/static.yml" target="_blank">
-        <img src="https://github.com/yii2-extensions/gii/actions/workflows/static.yml/badge.svg" alt="PHPStan">
+        <img src="https://img.shields.io/github/actions/workflow/status/yii2-extensions/user/static.yml?style=for-the-badge&label=PHPStan&logo=github" alt="PHPStan">
     </a>
-    <a href="https://github.com/yii2-extensions/user/actions/workflows/static.yml" target="_blank">
-        <img src="https://img.shields.io/badge/PHPStan%20level-5-blue" alt="PHPStan level">
-    </a>
-    <a href="https://github.styleci.io/repos/704445204?branch=main" target="_blank">
-        <img src="https://github.styleci.io/repos/704445204/shield?branch=main" alt="Code style">
-    </a>        
 </p>
 
-## Installation
+> **Development preview.** Login and logout target the Yii 22.0 development branch. This checkout is not a stable
+> release or a drop-in upgrade for the legacy package.
 
-The preferred way to install this extension is through [composer](https://getcomposer.org/download/).
+## What works now
 
-Either run
+- **Native Yii sessions.** A successful login rotates the session cookie. Logout requires a CSRF-validated POST.
+- **An explicit login policy.** If the policy requires a second factor, password verification leaves the user a guest.
+- **Isolated sessions in a worker.** In a local RoadRunner test, A signed out while B stayed signed in on the same worker.
 
-```
-php composer.phar require --dev --prefer-dist yii2-extensions/user
-```
+## Mount the module
 
-or add
-
-```
-"yii2-extensions/user": "dev-main"
-```
-
-to the require-dev section of your `composer.json` file.
-
-## Configuration
-
-User extension requires a database connection. You should configure it in your application configuration like the following:
-
-`config/components.php`
+Add this configuration to an existing Yii 22.0 development app with the preview source autoloaded. The app supplies a
+database, standard Yii CSRF validation, and a policy implementing `LoginAdmission`.
 
 ```php
-<?php
-
-declare(strict_types=1);
-
-use yii\db\Connection;
+use app\security\AppLoginAdmission;
+use Yii\User\AccountsModule;
+use Yii\User\Session\AccountIdentity;
 
 return [
+    'modules' => [
+        'account' => [
+            'class' => AccountsModule::class,
+            'loginAdmission' => new AppLoginAdmission(),
+            'signedInRoute' => '/site/index',
+        ],
+    ],
     'components' => [
-        'db' => [
-            'class' => Connection::class,
-            'dsn' => 'sqlite:' . dirname(__DIR__) . '/yiitest.sq3',
+        'user' => [
+            'identityClass' => AccountIdentity::class,
+            'enableSession' => true,
+            'enableAutoLogin' => false,
         ],
     ],
 ];
 ```
 
-> All configuration is managed by `yiisoft/config`, and you can access it at the `config` folder.
+The module ID gives you the routes `account/login` and `account/logout`. Set `signedInRoute` to a route in the host app.
+Use `loginView` and `viewLayout` to supply your own templates.
 
-## Usage
+## Development status
 
-[Check the documentation docs](/docs/README.md) to learn about usage.
+Verified locally with Yii 22.0, PHP 8.5.11, SQLite, RoadRunner 3.3.2, and PSR Bridge 0.5.1. Registration, password
+recovery, the second-factor challenge, and an upgrade path for existing accounts are not ready.
 
-## Testing
+## Documentation
 
-[Check the documentation testing](/docs/testing.md) to learn about testing.
+- [Module configuration](#mount-the-module)
+- [Development status](#development-status)
+
+## AI assistance
+
+- [Package skill](skills/yii2-user/SKILL.md)
+- [Installation and example prompts](docs/agents.md)
+
+## Package information
+
+The Composer package is [yii2-extensions/user](https://github.com/yii2-extensions/user/blob/main/composer.json).
+
+## Project status
+
+The build checks dependency installation and rendering the standalone login form.
+
+[![PHPStan level](https://img.shields.io/badge/PHPStan%20level-5-blue)](https://github.com/yii2-extensions/user/actions/workflows/static.yml)
+[![StyleCI](https://img.shields.io/badge/dynamic/xml?url=https%3A%2F%2Fgithub.styleci.io%2Frepos%2F704445204%2Fshield%3Fbranch%3Dmain&query=%2F%2F*%5Blocal-name%28%29%3D%27text%27%5D%5B2%5D&label=StyleCI&style=for-the-badge&logo=github&logoColor=white&color=4F5D95)](https://github.styleci.io/repos/704445204?branch=main)
+
+## Security
+
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/yii2-extensions/user/badge?style=for-the-badge)](https://scorecard.dev/viewer/?uri=github.com/yii2-extensions/user)
+[![Zizmor](https://img.shields.io/github/actions/workflow/status/yii2-extensions/user/security.yml?style=for-the-badge&label=Zizmor&logo=github)](https://github.com/yii2-extensions/user/actions/workflows/security.yml)
+
+## Built with AI
+
+[![Built with Claude Code](https://img.shields.io/badge/Built%20with-Claude%20Code-D97757.svg?style=for-the-badge&logo=claude&logoColor=white)](https://claude.com/claude-code)
+[![Built with Codex](https://img.shields.io/badge/Built%20with-Codex-10A37F.svg?style=for-the-badge&logo=openaigym&logoColor=white)](https://openai.com/codex)
+[![Reviewed by CodeRabbit](https://img.shields.io/badge/Reviewed%20by-CodeRabbit-FF570A.svg?style=for-the-badge&logo=coderabbit&logoColor=white)](https://www.coderabbit.ai)
 
 ## Our social networks
 
-[![Twitter](https://img.shields.io/badge/twitter-follow-1DA1F2?logo=twitter&logoColor=1DA1F2&labelColor=555555?style=flat)](https://twitter.com/Terabytesoftw)
+[![Follow on X](https://img.shields.io/badge/-Follow%20on%20X-000000.svg?style=for-the-badge&logo=x&logoColor=white&labelColor=000000)](https://x.com/Terabytesoftw)
+[![Follow on Facebook](https://img.shields.io/badge/-Follow%20on%20Facebook-1877F2.svg?style=for-the-badge&logo=facebook&logoColor=white&labelColor=000000)](https://www.facebook.com/wilmer.arambula.9)
 
 ## License
 
-The MIT License. Please see [License File](LICENSE.md) for more information.
+The MIT License. Please see the [license](LICENSE) for more information.

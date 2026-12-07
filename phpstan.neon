@@ -1,19 +1,8 @@
 includes:
-	- vendor/yii2-extensions/phpstan/extension.neon
+    - vendor/yii2-extensions/phpstan/extension.neon
 
 parameters:
-    dynamicConstantNames:
-        - YII_DEBUG
-        - YII_ENV
-
     level: 5
-
     paths:
-        - src
-
-    scanFiles:
-        - vendor/yiisoft/yii2/Yii.php
-
-    yii2:
-        config_path: %currentWorkingDirectory%/phpstan-yii-config.php
-
+        - src/AccountsModule.php
+        - src/Session
