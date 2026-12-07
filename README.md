@@ -23,7 +23,8 @@ Sign users in and out with standalone actions. No controller map required.</p>
 
 - **Native Yii sessions.** A successful login rotates the session cookie. Logout requires a CSRF-validated POST.
 - **An explicit login policy.** If the policy requires a second factor, password verification leaves the user a guest.
-- **Isolated sessions in a worker.** In a local RoadRunner test, A signed out while B stayed signed in on the same worker.
+- **Isolated sessions in a worker.** In a local RoadRunner test, A signed out while B stayed signed in on the same
+  worker.
 
 ## Mount the module
 
@@ -32,8 +33,8 @@ database, standard Yii CSRF validation, and a policy implementing `LoginAdmissio
 
 ```php
 use app\security\AppLoginAdmission;
-use Yii\User\AccountsModule;
-use Yii\User\Session\AccountIdentity;
+use yii2\extensions\user\AccountsModule;
+use yii2\extensions\user\session\AccountIdentity;
 
 return [
     'modules' => [
@@ -65,11 +66,6 @@ recovery, the second-factor challenge, and an upgrade path for existing accounts
 
 - [Module configuration](#mount-the-module)
 - [Development status](#development-status)
-
-## AI assistance
-
-- [Package skill](skills/yii2-user/SKILL.md)
-- [Installation and example prompts](docs/agents.md)
 
 ## Package information
 

@@ -16,6 +16,7 @@
     },
     "require-dev": {
         "maglnet/composer-require-checker": "^4.20",
+        "php-forge/coding-standard": "^0.3",
         "php-forge/foxy": "^0.4",
         "phpstan/phpstan": "^2.2",
         "phpunit/phpunit": "^12.5",
@@ -23,13 +24,15 @@
     },
     "autoload": {
         "psr-4": {
-            "Yii\\User\\": "src/"
+            "yii2\\extensions\\user\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "yii2\\extensions\\user\\tests\\": "tests/"
         }
     },
     "extra": {
-        "skills": {
-            "source": "skills"
-        },
         "branch-alias": {
             "dev-main": "1.0.x-dev"
         }
@@ -46,7 +49,20 @@
     },
     "scripts": {
         "check-dependencies": "composer-require-checker check",
+        "ecs": "ecs check --fix",
+        "ecs-check": "ecs check --ansi",
         "phpstan": "phpstan analyse --no-progress --memory-limit=512M",
+        "rector": "rector process",
+        "rector-check": "rector process --dry-run",
         "test": "phpunit"
+    },
+    "scripts-descriptions": {
+        "check-dependencies": "Verifies that used symbols are declared as Composer dependencies.",
+        "ecs": "Applies coding standard fixes with ECS.",
+        "ecs-check": "Checks coding standards with ECS without modifying files.",
+        "phpstan": "Runs static analysis with PHPStan.",
+        "rector": "Applies automated refactoring with Rector.",
+        "rector-check": "Previews Rector refactoring without modifying files.",
+        "test": "Runs PHPUnit."
     }
 }

@@ -2,23 +2,26 @@
 
 declare(strict_types=1);
 
-namespace Yii\User\Tests\Integration;
+namespace yii2\extensions\user\tests\integration;
 
 use PHPUnit\Framework\Attributes\PreserveGlobalState;
 use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use PHPUnit\Framework\TestCase;
 use yii\web\Application;
-use Yii\User\AccountsModule;
-use Yii\User\Session\AccountIdentity;
-use Yii\User\Session\Action\LoginAction;
-use Yii\User\Session\LoginAdmission;
-use Yii\User\Session\LoginDecision;
+use yii2\extensions\user\AccountsModule;
+use yii2\extensions\user\session\AccountIdentity;
+use yii2\extensions\user\session\action\LoginAction;
+use yii2\extensions\user\session\LoginAdmission;
+use yii2\extensions\user\session\LoginDecision;
 
 /**
  * Integration tests for {@see LoginAction} through the Yii application router.
  */
 final class AccountLoginTest extends TestCase
 {
+    /**
+     * Checks that Yii resolves the standalone action and renders a POST form with CSRF protection.
+     */
     #[RunInSeparateProcess]
     #[PreserveGlobalState(false)]
     public function testRenderStandaloneLoginForm(): void
@@ -35,7 +38,14 @@ final class AccountLoginTest extends TestCase
                 'modules' => [
                     'account' => [
                         'class' => AccountsModule::class,
-                        'loginAdmission' => new class () implements LoginAdmission {
+                        'loginAdmission' => new class implements LoginAdmission {
+                            /**
+                             * Keeps this fixture unauthenticated while it checks the form.
+                             *
+                             * @param AccountIdentity $identity Account considered for admission.
+                             *
+                             * @return LoginDecision The denied admission outcome.
+                             */
                             public function decide(AccountIdentity $identity): LoginDecision
                             {
                                 return LoginDecision::Deny;

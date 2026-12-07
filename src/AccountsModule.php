@@ -2,43 +2,45 @@
 
 declare(strict_types=1);
 
-namespace Yii\User;
+namespace yii2\extensions\user;
 
 use yii\base\Module;
-use Yii\User\Session\LoginAdmission;
+use yii2\extensions\user\session\LoginAdmission;
 
 /**
- * Standalone account routes for a host which opts into Yii 22 account sessions.
+ * Mounts standalone account routes for a Yii 22 web application.
  */
 final class AccountsModule extends Module
 {
     /**
-     * Package-owned standalone route namespace.
+     * Namespace that Yii searches for the module's standalone account actions.
      */
-    public string|null $actionNamespace = 'Yii\User\Session\Action';
+    public string|null $actionNamespace = 'yii2\extensions\user\session\action';
 
     /**
-     *  The login view is the default entry point.
+     * @var string Route used when the module URL does not specify an action.
      */
     public $defaultRoute = 'login';
 
     /**
-     * An explicit policy is required before any login is completed.
+     * Policy consulted after password verification. Login requires a configured policy.
      */
     public LoginAdmission|null $loginAdmission = null;
 
     /**
-     *  Absolute Yii route to visit after login; never set from HTTP input.
-     */
-    public string $signedInRoute = '/site/index';
-
-    /**
-     *  An optional PHP view file or Yii alias for the login form.
+     * PHP view file or Yii alias for the login form, or `null` to use the packaged form.
+     * The view receives the submission URL and a flag indicating whether sign-in failed.
      */
     public string|null $loginView = null;
 
     /**
-     *  An optional PHP file or Yii alias to render with the $content variable.
+     * Absolute Yii route for successful login. Set it in host configuration, not from request input.
+     */
+    public string $signedInRoute = '/site/index';
+
+    /**
+     * PHP layout file or Yii alias, or `null` to use the packaged layout.
+     * The layout receives the rendered form in `$content`.
      */
     public string|null $viewLayout = null;
 }

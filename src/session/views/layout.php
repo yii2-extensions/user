@@ -2,8 +2,9 @@
 
 declare(strict_types=1);
 
-/** @var string $content Already-rendered form markup. */
-
+/**
+ * @var string $content Already-rendered form markup.
+ */
 ?>
 <!doctype html>
 <html lang="en">
