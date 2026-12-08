@@ -171,7 +171,8 @@ final class RegistrationTest extends TestCase
 
             foreach ([$password, ...$credentials] as $secret) {
                 self::assertStringNotContainsString(
-                    $secret, $diagnostics,
+                    $secret,
+                    $diagnostics,
                     'Credential values must stay out of diagnostics.',
                 );
             }
@@ -232,7 +233,8 @@ final class RegistrationTest extends TestCase
                 'The database error must retain the SQL template.',
             );
             self::assertStringNotContainsString(
-                $key, $error->getMessage(),
+                $key,
+                $error->getMessage(),
                 'The bound key must stay out of the database error.',
             );
         }
