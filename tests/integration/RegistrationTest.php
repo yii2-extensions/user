@@ -16,6 +16,7 @@ use yii\base\{Event, InvalidConfigException, ModelEvent};
 use yii\db\{Connection, Exception, Query};
 use yii\log\Logger;
 use yii2\extensions\user\registration\{AccountRecord, Registration, RegistrationCommand};
+
 use function is_string;
 
 /**
@@ -169,8 +170,8 @@ final class RegistrationTest extends TestCase
             );
 
             foreach ([$password, ...$credentials] as $secret) {
-                self::assertFalse(
-                    str_contains($diagnostics, $secret),
+                self::assertStringNotContainsString(
+                    $secret, $diagnostics,
                     'Credential values must stay out of diagnostics.',
                 );
             }
@@ -230,8 +231,8 @@ final class RegistrationTest extends TestCase
                 $error->getMessage(),
                 'The database error must retain the SQL template.',
             );
-            self::assertFalse(
-                str_contains($error->getMessage(), $key),
+            self::assertStringNotContainsString(
+                $key, $error->getMessage(),
                 'The bound key must stay out of the database error.',
             );
         }

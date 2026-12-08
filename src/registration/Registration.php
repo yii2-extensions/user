@@ -34,7 +34,9 @@ final readonly class Registration
     /**
      * @param Connection $db Connection configured by the host for account persistence.
      */
-    public function __construct(private Connection $db) {}
+    public function __construct(private Connection $db)
+    {
+    }
 
     /**
      * Validates input, then saves a pending identity and account atomically.
