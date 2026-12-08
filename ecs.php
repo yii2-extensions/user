@@ -2,10 +2,14 @@
 
 declare(strict_types=1);
 
-/** @var \Symplify\EasyCodingStandard\Configuration\ECSConfigBuilder $ecsConfigBuilder */
-$ecsConfigBuilder = require __DIR__ . '/vendor/php-forge/coding-standard/src/ecs-83.php';
+use Symplify\EasyCodingStandard\Config\ECSConfig;
 
-return $ecsConfigBuilder
+return ECSConfig::configure()
+    ->withSets(
+        [
+            __DIR__ . '/vendor/php-forge/coding-standard/src/ecs-83.php',
+        ],
+    )
     ->withPaths(
         [
             __DIR__ . '/src',

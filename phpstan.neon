@@ -5,6 +5,7 @@ parameters:
     level: 5
     paths:
         - src/AccountsModule.php
+        - src/registration
         - src/session
     yii2:
         config_path: tests/support/phpstan-config.php

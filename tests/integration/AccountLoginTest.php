@@ -38,7 +38,7 @@ final class AccountLoginTest extends TestCase
                 'modules' => [
                     'account' => [
                         'class' => AccountsModule::class,
-                        'loginAdmission' => new class () implements LoginAdmission {
+                        'loginAdmission' => new class implements LoginAdmission {
                             /**
                              * Keeps this fixture unauthenticated while it checks the form.
                              *
