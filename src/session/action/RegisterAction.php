@@ -74,6 +74,7 @@ final class RegisterAction extends AccountAction
             [
                 'actionUrl' => $url,
                 'invalid' => $invalid,
+                'loginUrl' => $app->getUrlManager()->createUrl(['/' . $module->getUniqueId() . '/login']),
                 'receipt' => $receipt,
             ],
             $this,
@@ -83,7 +84,7 @@ final class RegisterAction extends AccountAction
             Yii::getAlias($module->viewLayout ?? __DIR__ . '/../views/layout.php'),
             [
                 'content' => $form,
-                'title' => 'Create account',
+                'title' => Yii::t('app', 'Create account'),
             ],
             $this,
         );

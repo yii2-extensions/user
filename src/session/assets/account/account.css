@@ -1,0 +1,244 @@
+.ua-account {
+    --ua-canvas: #f1f3f6;
+    --ua-panel: #fff;
+    --ua-ink: #182337;
+    --ua-muted: #526074;
+    --ua-rule: #c9d1db;
+    --ua-input: #f7f8fa;
+    --ua-input-edge: #758397;
+    --ua-accent: #284fc6;
+    --ua-hover: #193caa;
+    --ua-button-ink: #fff;
+    --ua-focus: #1767db;
+    --ua-error: #952035;
+    --ua-error-bg: #fff4f5;
+    --ua-status-bg: #eef2ff;
+    --ua-plate: #243e88;
+    --ua-paper: #f4f7ff;
+
+    box-sizing: border-box;
+    margin: 0;
+    min-block-size: 100vh;
+    min-block-size: 100svh;
+    display: grid;
+    place-items: center;
+    padding: clamp(1rem, 4vw, 3rem);
+    background: var(--ua-canvas);
+    color: var(--ua-ink);
+    color-scheme: light;
+    font: 1rem/1.5 Inter, system-ui, sans-serif;
+}
+
+.ua-account *,
+.ua-account *::before,
+.ua-account *::after {
+    box-sizing: border-box;
+}
+
+.ua-account .ua-folio {
+    inline-size: min(100%, 54rem);
+    display: grid;
+    grid-template-columns: minmax(0, 0.82fr) minmax(0, 1.28fr);
+    overflow-wrap: anywhere;
+    background: var(--ua-panel);
+    border: 1px solid var(--ua-rule);
+    border-radius: 1rem;
+    box-shadow: 0 1.25rem 3.75rem -2.5rem #26375666;
+}
+
+.ua-account .ua-plate {
+    position: relative;
+    display: grid;
+    grid-template-rows: 1fr auto;
+    align-items: center;
+    padding: 2rem;
+    min-block-size: 27.5rem;
+    border-radius: 0.94rem 0 0 0.94rem;
+    background: var(--ua-plate);
+    color: var(--ua-paper);
+}
+
+.ua-account .ua-plate::before {
+    content: "";
+    position: absolute;
+    inset: 0.75rem;
+    border: 1px solid #d7e0ff45;
+    border-radius: 0.38rem;
+    pointer-events: none;
+}
+
+.ua-account .ua-seal {
+    display: block;
+    inline-size: min(100%, 15.25rem);
+    aspect-ratio: 1;
+    justify-self: center;
+    background: url("guilloche.svg") center / contain no-repeat;
+}
+
+.ua-account .ua-owner {
+    margin: 0;
+    padding-block-start: 0.9rem;
+    border-block-start: 1px solid #d7e0ff55;
+    font-weight: 600;
+    letter-spacing: -0.015em;
+}
+
+.ua-account .ua-sheet {
+    align-self: center;
+    min-inline-size: 0;
+    padding: clamp(2rem, 4vw, 3.5rem);
+}
+
+.ua-account h1 {
+    margin: 0 0 1.6rem;
+    font-size: clamp(2rem, 3.5vw, 2.55rem);
+    font-weight: 650;
+    letter-spacing: -0.045em;
+    line-height: 1.14;
+}
+
+.ua-account .ua-form,
+.ua-account .ua-field {
+    display: grid;
+    min-inline-size: 0;
+    gap: 1.05rem;
+}
+
+.ua-account .ua-field {
+    gap: 0.35rem;
+}
+
+.ua-account label {
+    font-size: 0.92rem;
+    font-weight: 600;
+}
+
+.ua-account .ua-field input {
+    inline-size: 100%;
+    min-inline-size: 0;
+    min-block-size: 3rem;
+    padding: 0.65rem 0.85rem;
+    border: 1px solid var(--ua-input-edge);
+    border-radius: 0.45rem;
+    background: var(--ua-input);
+    color: var(--ua-ink);
+    caret-color: var(--ua-accent);
+    font: inherit;
+}
+
+.ua-account .ua-submit {
+    min-block-size: 3rem;
+    margin-block-start: 0.3rem;
+    padding: 0.65rem 1rem;
+    border: 1px solid transparent;
+    border-radius: 0.45rem;
+    background: var(--ua-accent);
+    color: var(--ua-button-ink);
+    font: inherit;
+    font-weight: 650;
+    cursor: pointer;
+}
+
+.ua-account .ua-submit:hover {
+    background: var(--ua-hover);
+}
+
+.ua-account a {
+    color: var(--ua-accent);
+    text-decoration-thickness: 0.09em;
+    text-underline-offset: 0.18em;
+}
+
+.ua-account :focus-visible,
+.ua-account .ua-feedback:focus {
+    outline: 3px solid var(--ua-focus);
+    outline-offset: 3px;
+}
+
+.ua-account .ua-hint {
+    margin: 0;
+    color: var(--ua-muted);
+    font-size: 0.875rem;
+}
+
+.ua-account .ua-switch {
+    display: inline-flex;
+    align-items: center;
+    min-block-size: 2.75rem;
+    margin-block-start: 0.5rem;
+    font-size: 0.9375rem;
+}
+
+.ua-account .ua-feedback,
+.ua-account .ua-receipt {
+    margin: 0 0 1.3rem;
+    padding: 0.8rem 1rem;
+    border-inline-start: 3px solid var(--ua-error);
+    background: var(--ua-error-bg);
+    color: var(--ua-error);
+    font-size: 0.95rem;
+}
+
+.ua-account .ua-receipt {
+    border-color: var(--ua-accent);
+    background: var(--ua-status-bg);
+    color: var(--ua-ink);
+}
+
+@media (prefers-color-scheme: dark) {
+    .ua-account {
+        --ua-canvas: #141a24;
+        --ua-panel: #1b2331;
+        --ua-ink: #edf2fb;
+        --ua-muted: #bac5d5;
+        --ua-rule: #526073;
+        --ua-input: #222d3e;
+        --ua-input-edge: #8291a5;
+        --ua-accent: #aabbff;
+        --ua-hover: #c7d2ff;
+        --ua-button-ink: #1b2331;
+        --ua-focus: #a7caff;
+        --ua-error: #ffb4c0;
+        --ua-error-bg: #3d2633;
+        --ua-status-bg: #2d3751;
+        color-scheme: dark;
+    }
+}
+
+@media (max-width: 44rem) {
+    .ua-account {
+        padding: 1rem;
+    }
+
+    .ua-account .ua-folio {
+        inline-size: min(100%, 29rem);
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .ua-account .ua-plate {
+        grid-template: "owner seal" auto / minmax(0, 1fr) 3.5rem;
+        gap: 0.75rem;
+        padding: 0.55rem 1.3rem;
+        min-block-size: 4.3rem;
+        border-radius: 0.94rem 0.94rem 0 0;
+    }
+
+    .ua-account .ua-plate::before {
+        inset: 0.35rem;
+    }
+
+    .ua-account .ua-seal {
+        grid-area: seal;
+        inline-size: 3.3rem;
+    }
+
+    .ua-account .ua-owner {
+        grid-area: owner;
+        padding: 0;
+        border: 0;
+    }
+
+    .ua-account .ua-sheet {
+        padding: clamp(1.15rem, 5vw, 2rem);
+    }
+}

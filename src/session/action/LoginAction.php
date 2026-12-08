@@ -7,8 +7,7 @@ namespace yii2\extensions\user\session\action;
 use Yii;
 use yii\base\InvalidConfigException;
 use yii\web\{ConflictHttpException, Response};
-use yii2\extensions\user\session\LoginDecision;
-use yii2\extensions\user\session\PasswordAuthentication;
+use yii2\extensions\user\session\{LoginDecision, PasswordAuthentication};
 
 /**
  * Serves the login form and establishes a session only after admission.
@@ -87,13 +86,19 @@ final class LoginAction extends AccountAction
             [
                 'actionUrl' => $app->getUrlManager()->createUrl(['/' . $this->getUniqueId()]),
                 'failure' => $failure,
+                'registrationUrl' => $module->enableRegistration
+                    ? $app->getUrlManager()->createUrl(['/' . $module->getUniqueId() . '/register'])
+                    : null,
             ],
             $this,
         );
 
         return $view->renderFile(
             Yii::getAlias($module->viewLayout ?? __DIR__ . '/../views/layout.php'),
-            ['content' => $form],
+            [
+                'content' => $form,
+                'title' => Yii::t('app', 'Sign in'),
+            ],
             $this,
         );
     }
