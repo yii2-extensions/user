@@ -16,13 +16,14 @@ Sign users in and out with standalone actions. No controller map required.</p>
     </a>
 </p>
 
-> **Development preview.** Login and logout target the Yii 22.0 development branch. This checkout is not a stable
-> release or a drop-in upgrade for the legacy package.
+> **Development preview.** This checkout targets the Yii 22.0 development branch. It is not a stable release or a
+> drop-in upgrade for the legacy package.
 
 ## What works now
 
 - **Native Yii sessions.** A successful login rotates the session cookie. Logout requires a CSRF-validated POST.
 - **An explicit login policy.** If the policy requires a second factor, password verification leaves the user a guest.
+- **Pending registration.** A host can opt in to the guest-only registration preview on a new SQLite database.
 - **Isolated sessions in a worker.** In a local RoadRunner test, A signed out while B stayed signed in on the same
   worker.
 
@@ -57,14 +58,30 @@ return [
 The module ID gives you the routes `account/login` and `account/logout`. Set `signedInRoute` to a route in the host app.
 Use `loginView` and `viewLayout` to supply your own templates.
 
+## Registration preview
+
+Registration is off by default. Use `enableRegistration: true` in the module configuration only in a disposable
+development environment, then visit `account/register`. The host must supply a prefixed or unprefixed SQLite `identity`
+table with an auto-generated integer `id` and `auth_key`, and an `account` table with:
+
+- An `id` primary key referencing `identity.id`, with foreign-key checks enabled on the connection.
+- Individually unique `username` and `email` columns.
+- A `password_hash` column that can store a full Argon2id digest, and integer `confirmed_at` and `blocked_at` columns.
+
+SQLite must support multiple `ON CONFLICT` clauses. Registration uses Yii ActiveRecord to create the identity and
+unconfirmed account in one transaction. Its SQL logs and profiles retain placeholders for bound values.
+It does not send email or sign the visitor in. There is no production migration, confirmation flow, or attempt limiting
+in this preview. Do not enable it on an existing or public app.
+
 ## Development status
 
-Verified locally with Yii 22.0, PHP 8.5.11, SQLite, RoadRunner 3.3.2, and PSR Bridge 0.5.1. Registration, password
+Verified locally with Yii 22.0, PHP 8.5.11, SQLite, RoadRunner 3.3.2, and PSR Bridge 0.5.1. Email confirmation, password
 recovery, the second-factor challenge, and an upgrade path for existing accounts are not ready.
 
 ## Documentation
 
 - [Module configuration](#mount-the-module)
+- [Registration preview](#registration-preview)
 - [Development status](#development-status)
 
 ## Package information
@@ -73,7 +90,7 @@ The Composer package is [yii2-extensions/user](https://github.com/yii2-extension
 
 ## Project status
 
-The build checks dependency installation and rendering the standalone login form.
+The build checks dependency installation, the standalone login form, and pending registration persistence.
 
 [![PHPStan level](https://img.shields.io/badge/PHPStan%20level-5-blue)](https://github.com/yii2-extensions/user/actions/workflows/static.yml)
 [![StyleCI](https://img.shields.io/badge/dynamic/xml?url=https%3A%2F%2Fgithub.styleci.io%2Frepos%2F704445204%2Fshield%3Fbranch%3Dmain&query=%2F%2F*%5Blocal-name%28%29%3D%27text%27%5D%5B2%5D&label=StyleCI&style=for-the-badge&logo=github&logoColor=white&color=4F5D95)](https://github.styleci.io/repos/704445204?branch=main)

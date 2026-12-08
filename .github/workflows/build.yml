@@ -20,7 +20,7 @@ jobs:
     with:
       composer-version: "2.10.3"
       coverage-driver: none
-      extensions: dom, filter, json, libxml, mbstring, openssl, sodium, tokenizer, xmlwriter, zip, zlib
+      extensions: dom, filter, json, libxml, mbstring, openssl, pdo_sqlite, sodium, tokenizer, xmlwriter, zip, zlib
       os: '["ubuntu-latest"]'
       php-version: "[8.3, 8.4, 8.5]"
 
@@ -38,6 +38,6 @@ jobs:
         --ignore-platform-req=php+
       composer-version: "2.10.3"
       coverage-driver: none
-      extensions: dom, filter, json, libxml, mbstring, openssl, sodium, tokenizer, xmlwriter, zip, zlib
+      extensions: dom, filter, json, libxml, mbstring, openssl, pdo_sqlite, sodium, tokenizer, xmlwriter, zip, zlib
       os: '["ubuntu-latest"]'
       php-version: "[8.6]"

@@ -11,6 +11,8 @@
     "prefer-stable": true,
     "require": {
         "php": ">=8.3",
+        "ext-filter": "*",
+        "ext-pdo": "*",
         "ui-awesome/html": "^0.7",
         "yiisoft/yii2": "^22.0@dev"
     },
@@ -21,6 +23,9 @@
         "phpstan/phpstan": "^2.2",
         "phpunit/phpunit": "^12.5",
         "yii2-extensions/phpstan": "^0.6"
+    },
+    "suggest": {
+        "ext-pdo_sqlite": "Enables the opt-in registration preview."
     },
     "autoload": {
         "psr-4": {

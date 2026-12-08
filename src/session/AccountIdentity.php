@@ -6,6 +6,7 @@ namespace yii2\extensions\user\session;
 
 use SensitiveParameter;
 use Yii;
+use yii\base\InvalidConfigException;
 use yii\db\{Connection, Query};
 use yii\web\IdentityInterface;
 
@@ -40,7 +41,12 @@ final readonly class AccountIdentity implements IdentityInterface
         return (new Query())
             ->select(['i.id', 'i.auth_key'])
             ->from(['a' => '{{%account}}'])
-            ->innerJoin(['i' => '{{%identity}}'], '[[i.id]] = [[a.id]]')
+            ->innerJoin(
+                ['i' => '{{%identity}}'],
+                <<<SQL
+                [[i.id]] = [[a.id]]
+                SQL,
+            )
             ->andWhere(['>', 'a.confirmed_at', 0])
             ->andWhere(['a.blocked_at' => 0]);
     }
@@ -48,7 +54,7 @@ final readonly class AccountIdentity implements IdentityInterface
     /**
      * Resolves the database connection from the current Yii application, not a previous request.
      *
-     * @throws \yii\base\InvalidConfigException If the host cannot resolve its `db` component.
+     * @throws InvalidConfigException if the host cannot resolve its `db` component.
      *
      * @return Connection The connection configured as the host application's `db` component.
      */
