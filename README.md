@@ -56,7 +56,12 @@ return [
 ```
 
 The module ID gives you the routes `account/login` and `account/logout`. Set `signedInRoute` to a route in the host app.
-Use `loginView` and `viewLayout` to supply your own templates.
+The packaged forms use UI Awesome controls and the host's Yii asset manager. Its web-accessible assets directory must be
+writable. The layout follows the system light or dark preference and works with JavaScript disabled.
+
+Supply `loginView`, `registrationView` or `viewLayout` to replace a template. To customize the default layout's
+stylesheet, configure `yii2\extensions\user\session\assets\AccountAsset` in `assetManager.bundles`. The packaged views
+use the `app` message category for labels and feedback.
 
 ## Registration preview
 

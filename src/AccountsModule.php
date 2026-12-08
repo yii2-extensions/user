@@ -30,12 +30,12 @@ final class AccountsModule extends Module
     public LoginAdmission|null $loginAdmission = null;
     /**
      * PHP view file or Yii alias for the login form, or `null` to use the packaged form.
-     * The view receives the submission URL and a flag indicating whether sign-in failed.
+     * The view receives `$actionUrl`, `$failure` and `$registrationUrl` (null when registration is disabled).
      */
     public string|null $loginView = null;
     /**
      * PHP view file or Yii alias for registration, or `null` to use the packaged form.
-     * The view receives the submission URL, validation state, and receipt state.
+     * The view receives `$actionUrl`, `$invalid`, `$receipt` and the local `$loginUrl`.
      */
     public string|null $registrationView = null;
     /**
@@ -44,7 +44,7 @@ final class AccountsModule extends Module
     public string $signedInRoute = '/site/index';
     /**
      * PHP layout file or Yii alias, or `null` to use the packaged layout.
-     * The layout receives the rendered form in `$content`.
+     * The layout receives the rendered form in `$content` and the translated page title in `$title`.
      */
     public string|null $viewLayout = null;
 }
