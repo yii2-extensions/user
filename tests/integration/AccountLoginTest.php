@@ -17,7 +17,6 @@ use yii2\extensions\user\session\{AccountIdentity, LoginAdmission, LoginDecision
 use yii2\extensions\user\session\action\LoginAction;
 use yii2\extensions\user\session\assets\AccountAsset;
 
-
 /**
  * Integration tests for {@see LoginAction} through the Yii application router.
  */
@@ -254,7 +253,7 @@ final class AccountLoginTest extends TestCase
                     $mount => [
                         'class' => AccountsModule::class,
                         'enableRegistration' => $enableRegistration,
-                        'loginAdmission' => new class implements LoginAdmission {
+                        'loginAdmission' => new class () implements LoginAdmission {
                             /**
                              * Keeps this fixture unauthenticated while it checks the form.
                              *
