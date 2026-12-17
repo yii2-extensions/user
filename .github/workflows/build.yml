@@ -16,7 +16,7 @@ permissions:
 jobs:
   phpunit:
     name: PHPUnit tests
-    uses: yii2-framework/actions/.github/workflows/phpunit.yml@1a1132f393d2572abaf9cc1fe75c5c86fce8c211 # v2.0.8
+    uses: yii2-framework/actions/.github/workflows/phpunit.yml@4bd25373aa13fc03cc8407d4c2d6c125e51c5e37 # v2.0.10
     with:
       composer-version: "2.10.3"
       coverage-driver: none
@@ -26,7 +26,7 @@ jobs:
 
   phpunit-next:
     name: PHPUnit tests (experimental PHP 8.6)
-    uses: yii2-framework/actions/.github/workflows/phpunit.yml@1a1132f393d2572abaf9cc1fe75c5c86fce8c211 # v2.0.8
+    uses: yii2-framework/actions/.github/workflows/phpunit.yml@4bd25373aa13fc03cc8407d4c2d6c125e51c5e37 # v2.0.10
     with:
       # HTML Purifier does not yet declare support for PHP 8.6.
       composer-flags: >-
