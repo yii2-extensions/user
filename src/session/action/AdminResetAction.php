@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace yii2\extensions\user\session\action;
 
+use Override;
 use yii\web\{NotFoundHttpException, Response};
 use yii2\extensions\user\admin\Operation;
 
@@ -19,6 +20,7 @@ final class AdminResetAction extends AdminChangeAction
      *
      * @return Response|string Staff review form or a redirect after requesting a reset for the stored address.
      */
+    #[Override]
     public function run(): Response|string
     {
         return $this->review(Operation::RESET);

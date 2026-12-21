@@ -23,12 +23,13 @@ final class FactorRoutesTest extends WebTestCase
     private const array LOGIN = ['username' => 'member', 'password' => self::PASSWORD];
 
     private FactorClock $clock;
+    private int $logins = 0;
 
     public function testEnrollAndCompleteLoginOnlyAfterFreshProof(): void
     {
         $user = $this->app->getUser();
 
-        $security = $this->dispatch('security');
+        $security = $this->page('security');
 
         self::assertStringContainsString(
             '/people/setup',
@@ -37,7 +38,7 @@ final class FactorRoutesTest extends WebTestCase
         );
         self::assertStringContainsString(
             'current-password',
-            $this->dispatch('setup'),
+            $this->page('setup'),
             'Setup must start with a password.',
         );
 
@@ -46,7 +47,7 @@ final class FactorRoutesTest extends WebTestCase
             'setup',
         );
 
-        $form = $this->dispatch('setup');
+        $form = $this->page('setup');
 
         self::assertStringContainsString(
             'data:image/svg+xml;base64,',
@@ -69,7 +70,7 @@ final class FactorRoutesTest extends WebTestCase
 
         $initial = $this->clock->code($secret);
 
-        $result = $this->dispatch(
+        $result = $this->page(
             'setup',
             [
                 'operation' => 'verify',
@@ -84,7 +85,7 @@ final class FactorRoutesTest extends WebTestCase
         );
         self::assertStringNotContainsString(
             $secret,
-            $this->dispatch('security'),
+            $this->page('security'),
             'Setup must close after activation.',
         );
         self::assertSame(
@@ -95,12 +96,10 @@ final class FactorRoutesTest extends WebTestCase
 
         $user->logout(false);
 
-        $events = 0;
-
         $user->on(
             User::EVENT_AFTER_LOGIN,
-            static function () use (&$events): void {
-                ++$events;
+            function (): void {
+                ++$this->logins;
             }
         );
 
@@ -138,11 +137,11 @@ final class FactorRoutesTest extends WebTestCase
         );
         self::assertSame(
             0,
-            $events,
+            $this->logins,
             'Authentication must not fire a success event yet.',
         );
 
-        $challenge = $this->dispatch('challenge');
+        $challenge = $this->page('challenge');
 
         self::assertStringContainsString(
             'autocomplete="one-time-code"',
@@ -179,7 +178,7 @@ final class FactorRoutesTest extends WebTestCase
 
         self::assertSame(
             1,
-            $events,
+            $this->logins,
             'The accepted proof must fire a single success event.',
         );
         self::assertFalse(
@@ -199,7 +198,7 @@ final class FactorRoutesTest extends WebTestCase
 
         $this->dispatch('codes');
 
-        $new = $this->dispatch(
+        $new = $this->page(
             'codes',
             [
                 'password' => self::PASSWORD,
@@ -226,8 +225,15 @@ final class FactorRoutesTest extends WebTestCase
             $this->rows('account_code')->exists($this->db),
             'Disabling must revoke every recovery code.',
         );
+        $owner = $user->getIdentity();
+
+        self::assertInstanceOf(
+            AccountIdentity::class,
+            $owner,
+            'The owner must stay signed in.',
+        );
         self::assertFalse(
-            AccountFactors::enrolled($this->db, $user->getIdentity()),
+            AccountFactors::enrolled($this->db, $owner),
             'The owner must see the new state.',
         );
     }
@@ -241,13 +247,13 @@ final class FactorRoutesTest extends WebTestCase
 
         self::assertStringContainsString(
             'Continue setup',
-            $this->dispatch('security'),
+            $this->page('security'),
             'A current ticket can continue.',
         );
 
         $this->clock->timestamp += AccountFactors::LIFETIME;
 
-        $overview = $this->dispatch('security');
+        $overview = $this->page('security');
 
         self::assertStringNotContainsString(
             'Continue setup',
@@ -275,7 +281,7 @@ final class FactorRoutesTest extends WebTestCase
             'challenge',
         );
 
-        $page = $this->dispatch(
+        $page = $this->page(
             'challenge',
             query: ['mode' => 'recovery'],
         );
@@ -291,7 +297,7 @@ final class FactorRoutesTest extends WebTestCase
             'security',
         );
 
-        $overview = $this->dispatch('security');
+        $overview = $this->page('security');
 
         self::assertStringContainsString(
             'Replace your authenticator',
@@ -311,7 +317,7 @@ final class FactorRoutesTest extends WebTestCase
 
         self::assertStringContainsString(
             'Setup key',
-            $this->dispatch('setup'),
+            $this->page('setup'),
             'Replacement must require a new device.',
         );
 
@@ -320,8 +326,15 @@ final class FactorRoutesTest extends WebTestCase
             'security',
         );
 
+        $owner = $this->app->getUser()->getIdentity();
+
+        self::assertInstanceOf(
+            AccountIdentity::class,
+            $owner,
+            'The owner must stay signed in.',
+        );
         self::assertTrue(
-            AccountFactors::enrolled($this->db, $this->app->getUser()->getIdentity()),
+            AccountFactors::enrolled($this->db, $owner),
             'The old factor must survive cancellation.',
         );
     }
@@ -427,15 +440,40 @@ final class FactorRoutesTest extends WebTestCase
             'The account setup needs a signed-in owner.',
         );
 
-        $service = new AccountFactors($this->db, $this->module->authenticator);
+        $device = $this->module->authenticator;
+
+        self::assertNotNull(
+            $device,
+            'The module must have an authenticator.',
+        );
+
+        $service = new AccountFactors($this->db, $device);
 
         $ticket = $service->begin($owner, self::PASSWORD);
-        $seed = $service->provisioning($owner, $ticket)['secret'];
+
+        self::assertNotNull(
+            $ticket,
+            'The setup ticket must be issued.',
+        );
+
+        $setup = $service->provisioning($owner, $ticket);
+
+        self::assertNotNull(
+            $setup,
+            'The setup key must be available.',
+        );
+
+        $seed = $setup['secret'];
         $result = $service->activate($owner, $ticket, $this->clock->code($seed));
 
         self::assertIsArray(
             $result,
             'The test authenticator must be active.',
+        );
+        self::assertArrayHasKey(
+            0,
+            $result['codes'],
+            'A first recovery code must be printed.',
         );
 
         $this

@@ -287,23 +287,4 @@ final class AccountMaintenanceController extends Controller
 }
 ```
 
-## Adopt existing accounts
-
-Inspect a frozen snapshot first, then import it into a separate, empty schema. The count comes from the same preflight
-that `import()` repeats, so a mismatch stops before any row is written.
-
-```php
-use yii2\extensions\user\adoption\AccountImporter;
-
-$importer = new AccountImporter(\Yii::$app->get('accountSnapshot'), \Yii::$app->getDb());
-
-// Throws RuntimeException on an unsupported hash, an orphaned row or two accounts with the same normalized name.
-$eligible = $importer->inspect();
-
-// One transaction. IDs, password hashes, status and profiles are preserved; every session key is new.
-$imported = $importer->import();
-```
-
-The [Account Import Guide](account-import.md) lists the accepted source layout and the switch and restore procedures.
-
 [Back to documentation](../README.md#documentation)

@@ -6,7 +6,12 @@ use yii\helpers\Html;
 use yii2\extensions\user\session\AccountForm;
 
 /**
- * @var list<array{username: string, blocked: bool, pending: bool, actions: array<string, string>}> $entries Page rows.
+ * @var list<array{
+ *   username: string,
+ *   blocked: bool,
+ *   pending: bool,
+ *   actions: array<'admin-block'|'admin-reset'|'admin-unblock', string>,
+ * }> $entries Page rows.
  * @var string|null $nextUrl Next page, if available.
  * @var string|null $previousUrl Previous page, if available.
  * @var string|null $receipt Completed operation.

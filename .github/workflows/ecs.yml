@@ -21,13 +21,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        php: ["8.3", "8.5", "8.6"]
         yii: ["2.0.56", "22.0.x-dev"]
     uses: yii2-framework/actions/.github/workflows/ecs.yml@4bd25373aa13fc03cc8407d4c2d6c125e51c5e37 # v2.0.10
     with:
-      # HTML Purifier currently declares PHP support through 8.5.
-      composer-command: >-
-        update --with yiisoft/yii2:${{ matrix.yii }}${{ matrix.php == '8.6' && ' --ignore-platform-req=php+' || '' }}
+      composer-command: update --with yiisoft/yii2:${{ matrix.yii }}
       composer-version: "2.11.4"
       concurrency-group: ecs-${{ matrix.yii }}-${{ github.workflow }}-${{ github.ref }}
-      php-version: "[${{ matrix.php }}]"
+      ignore-platform-reqs-php-version: "[8.6]"
+      php-version: "[8.3, 8.5, 8.6]"

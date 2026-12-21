@@ -22,6 +22,20 @@ final class Mailbox implements ConfirmationDelivery
     public bool $reject = false;
 
     /**
+     * Returns one captured link and fails when the transport never received it.
+     *
+     * @param int $index Zero-based delivery index.
+     *
+     * @throws RuntimeException if no link was captured at that position.
+     *
+     * @return array{email: string, token: string}
+     */
+    public function message(int $index = 0): array
+    {
+        return $this->messages[$index] ?? throw new RuntimeException("No link was captured at position {$index}.");
+    }
+
+    /**
      * Records one configured HTTPS link and optionally simulates an unavailable mail service.
      *
      * @param string $email Synthetic recipient of the captured link.
@@ -33,11 +47,13 @@ final class Mailbox implements ConfirmationDelivery
     {
         parse_str((string) parse_url($url, PHP_URL_QUERY), $params);
 
-        if (parse_url($url, PHP_URL_HOST) !== 'accounts.example.test' || !LinkSender::valid($params['token'] ?? null)) {
+        $token = $params['token'] ?? null;
+
+        if (parse_url($url, PHP_URL_HOST) !== 'accounts.example.test' || !LinkSender::valid($token)) {
             throw new RuntimeException('Unexpected test mailbox URL.');
         }
 
-        $this->messages[] = ['email' => $email, 'token' => $params['token']];
+        $this->messages[] = ['email' => $email, 'token' => $token];
 
         if ($this->reject) {
             throw new RuntimeException('Synthetic transport failure for ' . $url);

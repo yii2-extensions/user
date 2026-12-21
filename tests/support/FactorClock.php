@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace yii2\extensions\user\tests\support;
 
 use DateTimeImmutable;
+use InvalidArgumentException;
 use OTPHP\TOTP;
 use Psr\Clock\ClockInterface;
 use SensitiveParameter;
@@ -25,7 +26,11 @@ final class FactorClock implements ClockInterface
      */
     public function code(#[SensitiveParameter] string $secret, int $offset = 0): string
     {
-        return TOTP::createFromSecret($secret, $this)->at($this->timestamp + $offset);
+        if ($secret === '') {
+            throw new InvalidArgumentException('The simulated device needs a provisioning key.');
+        }
+
+        return TOTP::createFromSecret($secret, $this)->at(max(0, $this->timestamp + $offset));
     }
 
     /**

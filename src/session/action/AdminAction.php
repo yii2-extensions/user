@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace yii2\extensions\user\session\action;
 
+use Override;
 use Yii;
 use yii\web\NotFoundHttpException;
 use yii2\extensions\user\admin\{Administration, Operation};
@@ -23,6 +24,7 @@ final class AdminAction extends AccountAction
      *
      * @throws NotFoundHttpException if the supplied page number is invalid.
      */
+    #[Override]
     public function run(): string
     {
         $service = $this->administration();
@@ -54,7 +56,7 @@ final class AdminAction extends AccountAction
 
             $entries[] = [
                 'username' => $row['username'],
-                'blocked' => (int) $row['blocked_at'] > 0,
+                'blocked' => $row['blocked_at'] > 0,
                 'pending' => (int) $row['confirmed_at'] === 0,
                 'actions' => $actions,
             ];

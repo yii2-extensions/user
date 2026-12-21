@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace yii2\extensions\user\session\action;
 
+use Override;
 use Yii;
 use yii\web\{ForbiddenHttpException, NotFoundHttpException, Response, TooManyRequestsHttpException};
 use yii2\extensions\user\link\{AccountLinks, LinkSender};
@@ -22,6 +23,7 @@ final class ResetAction extends FormAction
      *
      * @return Response|string Reset form or result, or a redirect to a token-free receipt.
      */
+    #[Override]
     public function run(): Response|string
     {
         if ($this->accountsModule()->passwordReset === null) {
@@ -30,13 +32,16 @@ final class ResetAction extends FormAction
 
         $this->requireGuest();
         $app = $this->application();
+
         $request = $app->getRequest();
         $receipt = !$request->getIsPost() && $this->receipt();
         $token = $request->getIsPost() ? $request->post('token') : $request->get('token');
+
         $invalid = !$receipt && !LinkSender::valid($token);
 
         if ($request->getIsPost()) {
             $this->limitRequests();
+
             if ((new AccountLinks($app->getDb()))->resetPassword($token, $request->post('password'))) {
                 return $this->accepted();
             }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace yii2\extensions\user\session\action;
 
+use Override;
 use yii\web\ForbiddenHttpException;
 use yii\web\Response;
 use yii\web\UnauthorizedHttpException;
@@ -21,10 +22,10 @@ final class LogoutAction extends AccountAction
      *
      * @return Response A 303 redirect to the module's login route.
      */
+    #[Override]
     public function run(): Response
     {
-        $app = $this->application();
-        $user = $app->getUser();
+        $user = $this->application()->getUser();
 
         if ($user->getIsGuest()) {
             throw new UnauthorizedHttpException(
@@ -38,10 +39,6 @@ final class LogoutAction extends AccountAction
             );
         }
 
-        return $app->getResponse()->redirect(
-            $app->getUrlManager()->createUrl(['/' . $this->route('login')]),
-            303,
-            false,
-        );
+        return $this->redirectTo('login');
     }
 }

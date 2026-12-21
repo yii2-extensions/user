@@ -7,8 +7,6 @@
 - Composer.
 - Yii 2.0.56 or a later 2.0 patch, or Yii 22.0.
 
-For an existing account schema, read the [Account Import Guide](account-import.md) first.
-
 ## Install from Composer
 
 Yii 2.0 uses Bower asset packages, and Composer reads repositories only from the application's own `composer.json`. If
@@ -92,8 +90,7 @@ eight table names are available before creating any of them.
 The controller also creates its own migration history. Rerunning `up` is safe once that history records the migration. A
 failed DDL statement on engines that auto-commit schema changes can leave a partial installation. Inspect the prefix and
 restore the empty destination before retrying. Use `php yii migrate-accounts/down 1` only on an expendable schema. It
-**drops all eight tables and their data**. For a deployed system, follow the
-[restore procedure](account-import.md#restore).
+**drops all eight tables and their data**. On a deployed system, restore a backup instead of reversing the migration.
 
 ## Start the web application
 

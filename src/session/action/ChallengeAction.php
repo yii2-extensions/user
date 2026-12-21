@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace yii2\extensions\user\session\action;
 
+use Override;
 use Yii;
 use yii\web\{NotFoundHttpException, Response};
 use yii2\extensions\user\factor\AccountFactors;
@@ -21,6 +22,7 @@ final class ChallengeAction extends FormAction
      *
      * @return Response|string Second-factor form or redirect determined by the proof and host admission policy.
      */
+    #[Override]
     public function run(): Response|string
     {
         $this->requireGuest();
@@ -38,20 +40,19 @@ final class ChallengeAction extends FormAction
         $recovery = ($request->getIsPost() ? $request->post('mode') : $request->get('mode')) === 'recovery';
 
         if ($request->getIsPost()) {
-            $route = $this->signedInUrl();
-
             if ($module->loginAdmission?->decide($identity) === LoginDecision::DENY) {
                 $session->clear();
 
                 return $this->redirectTo('login');
             }
 
+            $route = $this->signedInUrl();
             $proof = (new AccountFactors($app->getDb(), $device))->verify($identity, $request->post('code'), $recovery);
 
             if ($proof !== false) {
                 $session->clear();
 
-                if ($app->getUser()->login($proof['identity'], 0)) {
+                if ($app->getUser()->login($proof['identity'])) {
                     if ($proof['recovery'] !== null) {
                         $session->recovered($proof['recovery']);
 
@@ -60,10 +61,9 @@ final class ChallengeAction extends FormAction
 
                     return $app->getResponse()->redirect($route, 303, false);
                 }
-
-                return $this->redirectTo('login');
             }
 
+            // A rejected login has already cleared the challenge, so it restarts here like an exhausted one.
             if ($session->pending($device, false) === null) {
                 return $this->redirectTo('login');
             }
@@ -77,7 +77,7 @@ final class ChallengeAction extends FormAction
                 'recovery' => $recovery,
                 'invalid' => $request->getIsPost(),
                 'loginUrl' => $this->url('login'),
-                'recoveryUrl' => $app->getUrlManager()->createUrl(['/' . $this->route(), 'mode' => 'recovery']),
+                'recoveryUrl' => $this->url($this->actionId(), ['mode' => 'recovery']),
             ],
         );
     }

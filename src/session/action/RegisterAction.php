@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace yii2\extensions\user\session\action;
 
+use Override;
 use Yii;
 use yii\web\{ForbiddenHttpException, NotFoundHttpException, Response, TooManyRequestsHttpException};
 use yii2\extensions\user\registration\Registration;
@@ -11,7 +12,7 @@ use yii2\extensions\user\registration\Registration;
 /**
  * Serves the opt-in registration form and accepts guest submissions without signing in.
  */
-final class RegisterAction extends AccountAction
+final class RegisterAction extends FormAction
 {
     /**
      * Handles guest registration under the mounted accounts module.
@@ -22,6 +23,7 @@ final class RegisterAction extends AccountAction
      *
      * @return Response|string A local receipt redirect or rendered form. Invalid submissions return status 422.
      */
+    #[Override]
     public function run(): Response|string
     {
         $module = $this->accountsModule();
@@ -41,16 +43,10 @@ final class RegisterAction extends AccountAction
         }
 
         $request = $app->getRequest();
-        $response = $app->getResponse();
-        $url = $app->getUrlManager()->createUrl(['/' . $this->route()]);
-
         $confirmation = $module->createConfirmation($app);
-        $flashKey = 'yii2-user.registration:' . $module->getUniqueId();
+        $invalid = $request->getIsPost();
 
-        $receipt = false;
-        $invalid = false;
-
-        if ($request->getIsPost()) {
+        if ($invalid) {
             $this->limitRequests();
             $accepted = (new Registration($app->getDb(), $confirmation))->accept(
                 $request->post('username'),
@@ -59,28 +55,20 @@ final class RegisterAction extends AccountAction
             );
 
             if ($accepted) {
-                $app->getSession()->setFlash($flashKey, true);
-
-                return $response->redirect($url, 303, false);
+                return $this->accepted();
             }
 
-            $invalid = true;
-
-            $response->setStatusCode(422);
-        } else {
-            $receipt = $app->getSession()->getFlash($flashKey, false, true) === true;
+            $app->getResponse()->setStatusCode(422);
         }
 
         return $this->renderAccountPage(
             $module->registrationView ?? __DIR__ . '/../views/register.php',
             [
-                'actionUrl' => $url,
+                'actionUrl' => $this->url($this->actionId()),
                 'invalid' => $invalid,
-                'loginUrl' => $app->getUrlManager()->createUrl(['/' . $this->route('login')]),
-                'receipt' => $receipt,
-                'resendUrl' => $confirmation === null
-                    ? null
-                    : $app->getUrlManager()->createUrl(['/' . $this->route('resend')]),
+                'loginUrl' => $this->url('login'),
+                'receipt' => !$invalid && $this->receipt(),
+                'resendUrl' => $confirmation === null ? null : $this->url('resend'),
             ],
             Yii::t('app', 'Create account'),
         );

@@ -18,7 +18,7 @@ abstract class FormAction extends AccountAction
     {
         $this->application()->getSession()->setFlash('yii2-user.receipt:' . $this->route(), true);
 
-        return $this->redirectTo($this->id);
+        return $this->redirectTo($this->actionId());
     }
 
     /**

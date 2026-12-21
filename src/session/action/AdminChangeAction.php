@@ -37,7 +37,7 @@ abstract class AdminChangeAction extends FormAction
 
         if ($request->getIsPost()) {
             if ($service->change($operation, $id, $request->post('password'))) {
-                $app->getSession()->setFlash('yii2-user.staff:' . $this->route('admin'), $this->id);
+                $app->getSession()->setFlash('yii2-user.staff:' . $this->route('admin'), $this->actionId());
 
                 return $this->redirectTo('admin');
             }
@@ -52,13 +52,13 @@ abstract class AdminChangeAction extends FormAction
         };
 
         return $this->renderAccountPage(
-            $this->accountsModule()->views[$this->id] ?? __DIR__ . '/../views/admin-change.php',
+            $this->accountsModule()->views[$this->actionId()] ?? __DIR__ . '/../views/admin-change.php',
             [
                 'id' => $id,
                 'username' => $row['username'],
                 'operation' => $operation,
                 'title' => $title,
-                'actionUrl' => $this->url($this->id),
+                'actionUrl' => $this->url($this->actionId()),
                 'adminUrl' => $this->url('admin'),
                 'invalid' => $request->getIsPost(),
             ],

@@ -9,7 +9,7 @@ use SensitiveParameter;
 use yii\db\Connection;
 use yii2\extensions\user\registration\{AccountRecord, IdentityRecord, RegistrationCommand};
 use yii2\extensions\user\session\{AccountIdentity, PasswordAuthentication};
-use yii2\extensions\user\storage\{AccountEvent, AccountStorage, Attempt};
+use yii2\extensions\user\storage\{AccountEvent, AccountStorage, Attempt, Row};
 
 use function explode;
 use function hash;
@@ -75,9 +75,7 @@ final readonly class AccountFactors
                 'factor_step' => $step,
             ];
 
-            if (AccountRecord::updateAll($enabled, ['id' => $id]) !== 1) {
-                return false;
-            }
+            AccountRecord::updateAll($enabled, ['id' => $id]);
 
             return $this->finishChange($id, 'factor-enabled');
         });
@@ -167,11 +165,10 @@ final readonly class AccountFactors
             }
 
             if ($disable) {
-                $off = ['factor_enabled_at' => 0, 'factor_secret' => null, 'factor_step' => -1];
-
-                if (AccountRecord::updateAll($off, ['id' => $id]) !== 1) {
-                    return false;
-                }
+                AccountRecord::updateAll(
+                    ['factor_enabled_at' => 0, 'factor_secret' => null, 'factor_step' => -1],
+                    ['id' => $id],
+                );
             }
 
             return $this->finishChange($id, $disable ? 'factor-disabled' : 'codes-replaced');
@@ -193,11 +190,12 @@ final readonly class AccountFactors
             ->andWhere(['a.id' => $owner->getId()])
             ->one(RegistrationCommand::connectionFor($db));
 
-        if (!is_array($row) || !$owner->validateAuthKey($row['auth_key'])) {
+        if (!is_array($row) || !$owner->validateAuthKey($row['auth_key'] ?? null)) {
             return null;
         }
 
-        return (int) $row['factor_enabled_at'] !== 0 || $row['factor_secret'] !== null || (int) $row['factor_step'] !== -1;
+        return Row::int($row, 'factor_enabled_at') !== 0 || ($row['factor_secret'] ?? null) !== null
+            || Row::int($row, 'factor_step') !== -1;
     }
 
     /**

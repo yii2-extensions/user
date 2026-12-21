@@ -21,16 +21,28 @@ abstract class DatabaseTestCase extends TestCase
     private M261214000001CreateAccounts $migration;
 
     /**
+     * Reads a test setting, treating an unset or empty variable as absent.
+     *
+     * @param string $name Environment variable that configures the test database.
+     */
+    final public static function environment(string $name): string|null
+    {
+        $value = getenv($name);
+
+        return is_string($value) && $value !== '' && $value !== '0' ? $value : null;
+    }
+
+    /**
      * Selects the configured service, or SQLite when no DSN is set. SQLite-only cases override it.
      *
-     * @return array<string, mixed>&array{dsn: string} Connection options without the table prefix.
+     * @return array{dsn: string, ...} Connection options without the table prefix.
      */
     protected function connection(): array
     {
         return [
-            'dsn' => getenv('YII_USER_TEST_DSN') ?: $this->sqliteDsn(),
-            'username' => getenv('YII_USER_TEST_USERNAME') ?: null,
-            'password' => getenv('YII_USER_TEST_PASSWORD') ?: null,
+            'dsn' => self::environment('YII_USER_TEST_DSN') ?? $this->sqliteDsn(),
+            'username' => self::environment('YII_USER_TEST_USERNAME'),
+            'password' => self::environment('YII_USER_TEST_PASSWORD'),
         ];
     }
 
@@ -72,6 +84,10 @@ abstract class DatabaseTestCase extends TestCase
             ->select('id')
             ->where(['username' => $name])
             ->scalar($this->db);
+
+        if (!is_int($id) && !is_string($id)) {
+            self::fail('The fixture account must have an ID.');
+        }
 
         $identity = AccountIdentity::load($this->db, $id);
 
@@ -124,7 +140,7 @@ abstract class DatabaseTestCase extends TestCase
 
         $options = $this->connection();
 
-        if (getenv('YII_USER_TEST_DSN') && $options['dsn'] !== 'sqlite::memory:') {
+        if (self::environment('YII_USER_TEST_DSN') !== null && $options['dsn'] !== 'sqlite::memory:') {
             self::assertSame(
                 '1',
                 getenv('YII_USER_TEST_ISOLATED'),

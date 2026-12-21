@@ -46,17 +46,30 @@ final class Profile extends RegistrationRecord
      */
     public static function forOwner(Connection $db, AccountIdentity $owner): array
     {
-        return self::find()
+        $row = self::find()
             ->select(array_keys(self::FIELDS))
             ->where(['id' => $owner->getId()])
             ->asArray()
-            ->one(RegistrationCommand::connectionFor($db)) ?? [];
+            ->one(RegistrationCommand::connectionFor($db));
+
+        if ($row === null) {
+            return [];
+        }
+
+        $fields = [];
+
+        foreach (array_keys(self::FIELDS) as $name) {
+            $value = $row[$name] ?? null;
+            $fields[$name] = is_string($value) ? $value : null;
+        }
+
+        return $fields;
     }
 
     /**
-     * Applies the same allowlist to profile form submissions and imported profile fields.
+     * Applies the field allowlist and length limits to profile form submissions.
      *
-     * @param array<string, mixed> $input Proposed profile values.
+     * @param array<array-key, mixed> $input Proposed profile values.
      *
      * @return array<string, string|null>|null Normalized fields, or `null` on a validation failure.
      */

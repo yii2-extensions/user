@@ -8,9 +8,11 @@ use PHPUnit\Framework\Attributes\Group;
 use RuntimeException;
 use SensitiveParameterValue;
 use Yii;
+use yii\base\InvalidConfigException;
 use yii\db\Query;
 use yii\log\Logger;
 use yii2\extensions\user\confirmation\Confirmation;
+use yii2\extensions\user\registration\RegistrationCommand;
 use yii2\extensions\user\tests\support\ConfirmationTestCase;
 
 /**
@@ -47,9 +49,7 @@ final class ConfirmationSqliteTest extends ConfirmationTestCase
             ),
         );
 
-        $this
-            ->confirmation
-            ->resend(self::EMAIL);
+        $this->resend(self::EMAIL);
 
         self::assertFalse(
             $pdo->inTransaction(),
@@ -71,6 +71,10 @@ final class ConfirmationSqliteTest extends ConfirmationTestCase
             ->from('{{%account_confirmation}}')
             ->scalar($this->db);
 
+        self::assertIsString(
+            $digest,
+            'The stored digest must be text.',
+        );
         self::assertTrue(
             hash_equals(hash('sha256', "account-confirmation\0" . $original), $digest),
             'A rejected rotation commit must preserve the digest of the delivered link.',
@@ -82,9 +86,7 @@ final class ConfirmationSqliteTest extends ConfirmationTestCase
             SQL,
         );
 
-        $this
-            ->confirmation
-            ->resend(self::EMAIL);
+        $this->resend(self::EMAIL);
 
         self::assertCount(
             2,
@@ -123,12 +125,8 @@ final class ConfirmationSqliteTest extends ConfirmationTestCase
             ),
         );
 
-        $this
-            ->confirmation
-            ->resend(self::EMAIL);
-        $this
-            ->confirmation
-            ->resend('missing@example.test');
+        $this->resend(self::EMAIL);
+        $this->resend('missing@example.test');
 
         self::assertCount(
             1,
@@ -141,6 +139,10 @@ final class ConfirmationSqliteTest extends ConfirmationTestCase
             ->from('{{%account_confirmation}}')
             ->scalar($this->db);
 
+        self::assertIsString(
+            $digest,
+            'The stored digest must be text.',
+        );
         self::assertTrue(
             hash_equals(hash('sha256', "account-confirmation\0" . $original), $digest),
             'A failed rotation must preserve the original token digest.',
@@ -157,9 +159,7 @@ final class ConfirmationSqliteTest extends ConfirmationTestCase
             SQL,
         );
 
-        $this
-            ->confirmation
-            ->resend(self::EMAIL);
+        $this->resend(self::EMAIL);
 
         self::assertCount(
             2,
@@ -329,6 +329,55 @@ final class ConfirmationSqliteTest extends ConfirmationTestCase
             $this->confirmation->confirm($token),
             'The same link must work after storage recovers.',
         );
+    }
+
+    public function testThrowInvalidConfigExceptionWhenTheLinkDoesNotCascadeFromItsAccount(): void
+    {
+        $this->register();
+        $this->ageIssue();
+
+        $pdo = $this
+            ->db
+            ->getMasterPdo();
+
+        // SQLite repoints the confirmation's foreign key at the renamed table, so the stand-in account owns no link.
+        $pdo->exec(
+            $this->db->quoteSql(
+                <<<SQL
+                ALTER TABLE {{%account}} RENAME TO {{%account_moved}};
+                CREATE TABLE {{%account}} ([[id]] INTEGER PRIMARY KEY, [[email]] VARCHAR(254) NOT NULL);
+                CREATE UNIQUE INDEX {{%uq_stand_in_mail}} ON {{%account}} ([[email]])
+                SQL,
+            ),
+        );
+
+        RegistrationCommand::connectionFor($this->db)->getSchema()->refresh();
+
+        try {
+            $this->expectException(InvalidConfigException::class);
+            $this->expectExceptionMessage(
+                'The confirmation table requires a cascading foreign key to its account.',
+            );
+
+            $this->resend(self::EMAIL);
+        } finally {
+            $pdo->exec(
+                $this->db->quoteSql(
+                    <<<SQL
+                    DROP TABLE {{%account}};
+                    ALTER TABLE {{%account_moved}} RENAME TO {{%account}}
+                    SQL,
+                ),
+            );
+
+            RegistrationCommand::connectionFor($this->db)->getSchema()->refresh();
+
+            self::assertCount(
+                1,
+                $this->deliveries,
+                'No replacement link may be sent.',
+            );
+        }
     }
 
     /**

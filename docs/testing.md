@@ -10,6 +10,7 @@ Tool references:
 - [Easy Coding Standard (ECS)](https://github.com/easy-coding-standard/easy-coding-standard) checks coding style.
 - [EditorConfig Checker](https://github.com/editorconfig-checker/editorconfig-checker) checks file formatting.
 - [Gitleaks](https://github.com/gitleaks/gitleaks) checks for exposed secrets.
+- [Infection](https://infection.github.io/) runs mutation testing.
 - [markdownlint-cli2](https://github.com/DavidAnson/markdownlint-cli2) checks Markdown structure.
 - [PHPStan](https://phpstan.org/) checks types and control flow.
 - [PHPUnit](https://phpunit.de/) runs the test suite.
@@ -31,22 +32,21 @@ Run `composer ecs-check` to check the shared PHP Forge coding standard. Use `com
 
 Start an empty, disposable database. Use a dedicated test account with schema privileges on that database only. Set
 `YII_USER_TEST_DSN`, `YII_USER_TEST_USERNAME` and `YII_USER_TEST_PASSWORD` in the test environment. Explicitly set
-`YII_USER_TEST_ISOLATED=1` after checking the target. Run `composer test -- --group database` once per service. The
+`YII_USER_TEST_ISOLATED=1` after checking the target. Run `composer tests -- --group database` once per service. The
 tests create and drop tables under random prefixes. Never point them at an application database. Remove the environment
 variables and dispose of each service after the run.
 
-Each CLI subprocess must load the driver's PHP extension. Configure this in the test environment's PHP ini. The account
-import fixture always uses SQLite for the source. The destination uses the selected service. MySQL and MariaDB share a
-PDO driver and require separate runs.
+Each CLI subprocess must load the driver's PHP extension. Configure this in the test environment's PHP ini. MySQL and
+MariaDB share a PDO driver and require separate runs.
 
 Test classes declare their groups with `#[Group(...)]` attributes. Each portable class carries `database` and the driver
 group named by the `YII_USER_TEST_DRIVER` constant, which `tests/bootstrap.php` derives from `YII_USER_TEST_DSN`
 (`sqlite` when the DSN is unset). Use the driver column below as the group, for example
-`composer test -- --group pgsql`. A server driver group that does not match the DSN selects no case, so the run fails
+`composer tests -- --group pgsql`. A server driver group that does not match the DSN selects no case, so the run fails
 with an empty suite. `RegistrationSqliteTest` and `ConfirmationSqliteTest` simulate storage failures with SQLite
 triggers and deferred constraints. They carry only the `sqlite` group and always use a private in-memory SQLite
 database. With a server DSN, `--group sqlite` therefore still runs these two classes and passes without confirming that
-the group matches the DSN. Leave the DSN unset and run `composer test` to run every case on SQLite.
+the group matches the DSN. Leave the DSN unset and run `composer tests` to run every case on SQLite.
 
 The main build targets SQLite on PHP 8.3, 8.4, 8.5 and 8.6. The MySQL, MariaDB, PostgreSQL, SQL Server and Oracle
 workflows each call the shared Yii database workflow on PHP 8.3, 8.5 and 8.6. Each job provisions a disposable service
@@ -75,6 +75,31 @@ Composer 2.11.4 executable. Separately, `require-dev` sets a floor of 2.11.4 for
 Foxy. After a local resolution, use `composer why composer/composer` and `composer audit` to inspect the development
 dependencies.
 
+## Mutation testing (Infection)
+
+Run mutation testing.
+
+```bash
+composer mutation
+```
+
+Run mutation testing with PHPStan static analysis enabled.
+
+```bash
+composer mutation-static
+```
+
+Infection runs the `sqlite` group, so it needs no database service. CI enforces the thresholds in `infection.json5`:
+every mutant in code that SQLite executes must be detected, and the overall score has a floor of 98% because the
+branches for the other engines run only in the database workflows.
+
+PHP must not serve cached bytecode to the mutant processes. If the CLI enables OPcache with a file cache, disable it for
+the run.
+
+```bash
+php -d opcache.enable_cli=0 -d memory_limit=-1 vendor/bin/infection
+```
+
 ## Repository quality checks
 
 CI runs actionlint, codespell, EditorConfig Checker, markdownlint-cli2, Prettier and yamllint through the shared
@@ -99,7 +124,8 @@ composer actionlint
 
 ## Static analysis (PHPStan)
 
-Run `composer phpstan` to analyze `src/` at level 5 using the Yii extension and test application configuration.
+Run `composer static` to analyze `src/` and `tests/` at the maximum level with strict rules, using the Yii extension and
+the test application configuration.
 
 ## Unit tests (PHPUnit)
 
@@ -109,16 +135,23 @@ use a private SQLite file shared by two processes. Mail goes to a synthetic mail
 
 ```shell
 composer install
-composer test
+composer tests
+```
+
+The build workflow collects line coverage of `src/` with PCOV and uploads it to Codecov. To see the same figures
+locally, enable PCOV and ask PHPUnit for a text report.
+
+```shell
+php -d pcov.enabled=1 vendor/bin/phpunit --coverage-text --only-summary-for-coverage-text
 ```
 
 The `database` group installs the migration, reverses it and reinstalls it with the same prefix. Separate tests check
 transaction rollback on failed writes, foreign keys and normalized uniqueness. On SQLite and Oracle the suite checks
 that ActiveRecord omits the identity ID, receives a generated key and uses it for the related account.
 
-The group also covers credential redaction, registration, confirmation, reset, mailbox changes, profile editing, account
-import, authenticator and recovery, staff permissions and concurrent requests. The functional tests dispatch the module
-routes through a Yii web application.
+The group also covers credential redaction, registration, confirmation, reset, mailbox changes, profile editing,
+authenticator and recovery, staff permissions and concurrent requests. The functional tests dispatch the module routes
+through a Yii web application.
 
 ## Web application checks
 
@@ -133,13 +166,25 @@ JavaScript disabled. Review staff visibility and use a disposable target to chec
 CI runs zizmor and Gitleaks through the shared security workflow. Gitleaks uses its default rules. The Gitleaks scan
 requires `GITLEAKS_LICENSE` in the workflow.
 
+Make zizmor available on `PATH` to audit the workflows locally with the same pedantic persona.
+
+```bash
+composer zizmor
+```
+
+Zizmor needs GitHub API access for its online audits. Use the offline flag to run without API access.
+
+```bash
+composer zizmor -- --offline
+```
+
 ## Passing extra arguments
 
 Pass arguments after `--` to select the database group or a single test class.
 
 ```shell
-composer test -- --group database
-composer test -- --filter AccountConcurrencyTest
+composer tests -- --group database
+composer tests -- --filter AccountConcurrencyTest
 ```
 
 [Back to documentation](../README.md#documentation)

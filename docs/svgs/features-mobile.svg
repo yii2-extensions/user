@@ -42,9 +42,9 @@
     <g>
         <rect class="box-bg" x="16" y="416" width="588" height="84" rx="6"/>
         <rect x="16" y="416" width="4" height="84" fill="#1f883d"/>
-        <text class="title" x="32" y="442">Account import</text>
-        <text class="content" x="32" y="466">Adopt existing accounts with their IDs and hashes</text>
-        <text class="content" x="32" y="484">One transaction into a separate, empty schema</text>
+        <text class="title" x="32" y="442">Profiles and email changes</text>
+        <text class="content" x="32" y="466">Owner-editable public profile</text>
+        <text class="content" x="32" y="484">A new address applies only after its mailbox proves the link</text>
     </g>
 
     <g>

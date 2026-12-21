@@ -12,10 +12,11 @@ use yii\base\InvalidConfigException;
 use yii\db\Connection;
 use yii2\extensions\user\link\LinkSender;
 use yii2\extensions\user\registration\{AccountRecord, Credentials};
-use yii2\extensions\user\storage\AccountStorage;
+use yii2\extensions\user\storage\{AccountStorage, Row};
 
 use function bin2hex;
 use function hash;
+use function is_array;
 use function random_bytes;
 
 /**
@@ -70,7 +71,11 @@ final readonly class Confirmation
                 ->one($storage->db);
 
             return is_array($link) && $storage->transaction(
-                static fn(): bool => ConfirmationRecord::consume($link['account_id'], $link['email'], $digest),
+                static fn(): bool => ConfirmationRecord::consume(
+                    Row::id($link, 'account_id'),
+                    Row::string($link, 'email'),
+                    $digest,
+                ),
             );
         } catch (InvalidConfigException $failure) {
             throw $failure;
@@ -114,10 +119,9 @@ final readonly class Confirmation
         return ConfirmationRecord::withConnection(
             $this->storage(true)->db,
             fn(): string|null => $this->issue($email),
-        )
-            ?? throw new RuntimeException(
-                'Unable to issue the initial account confirmation.',
-            );
+        ) ?? throw new RuntimeException(
+            'Unable to issue the initial account confirmation.',
+        );
     }
 
     /**
@@ -125,7 +129,7 @@ final readonly class Confirmation
      *
      * @param mixed $token One-time value submitted by the browser.
      *
-     * @phpstan-assert-if-true string $token
+     * @phpstan-assert-if-true =string $token
      */
     public static function isValidToken(#[SensitiveParameter] mixed $token): bool
     {

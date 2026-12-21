@@ -11,6 +11,7 @@ use yii2\extensions\user\session\AccountIdentity;
 use function hash;
 use function hash_equals;
 use function is_array;
+use function is_int;
 use function is_string;
 
 /**
@@ -28,7 +29,7 @@ final readonly class FactorSession
      */
     public function __construct(private Application $app, string $mount)
     {
-        $this->name = 'yii2-user.factor:' . $mount;
+        $this->name = "yii2-user.factor:{$mount}";
     }
 
     /**
@@ -40,15 +41,21 @@ final readonly class FactorSession
     public function challenge(AccountIdentity $identity, Authenticator $device): void
     {
         $session = $this->app->getSession();
+
         $session->open();
         $session->regenerateID(true);
+
         $this->app->getRequest()->getCsrfToken(true);
-        $session->set($this->name, [
-            'id' => $identity->getId(),
-            'binding' => $this->binding($identity),
-            'expires' => $device->now() + AccountFactors::LIFETIME,
-            'remaining' => 5,
-        ]);
+
+        $session->set(
+            $this->name,
+            [
+                'id' => $identity->getId(),
+                'binding' => $this->binding($identity),
+                'expires' => $device->now() + AccountFactors::LIFETIME,
+                'remaining' => 5,
+            ],
+        );
     }
 
     /**
@@ -70,28 +77,41 @@ final readonly class FactorSession
     public function pending(Authenticator $device, bool $submit): AccountIdentity|null
     {
         $session = $this->app->getSession();
+
         $state = $session->get($this->name);
 
+        $state = is_array($state) ? $state : [];
+
+        $id = $state['id'] ?? null;
+        $binding = $state['binding'] ?? null;
+        $expires = $state['expires'] ?? null;
+        $remaining = $state['remaining'] ?? null;
+
         if (
-            !is_array($state) || !isset($state['id'], $state['binding'], $state['expires'], $state['remaining'])
-            || $state['expires'] <= $device->now() || $state['remaining'] < 1
+            (!is_int($id) && !is_string($id)) || !is_string($binding) || !is_int($expires) || !is_int($remaining)
+            || $expires <= $device->now() || $remaining < 1
         ) {
             $this->clear();
 
             return null;
         }
 
-        $identity = AccountIdentity::load($this->app->getDb(), $state['id']);
+        $identity = AccountIdentity::load($this->app->getDb(), $id);
 
-        if ($identity === null || !hash_equals($state['binding'], $this->binding($identity))) {
+        if ($identity === null || !hash_equals($binding, $this->binding($identity))) {
             $this->clear();
 
             return null;
         }
 
         if ($submit) {
-            --$state['remaining'];
-            $session->set($this->name, $state);
+            $session->set(
+                $this->name,
+                [
+                    ...$state,
+                    'remaining' => $remaining - 1,
+                ],
+            );
         }
 
         return $identity;
@@ -104,7 +124,10 @@ final readonly class FactorSession
      */
     public function recovered(#[SensitiveParameter] string $ticket): void
     {
-        $this->app->getSession()->set($this->name, ['recovery' => $ticket]);
+        $this->app->getSession()->set(
+            $this->name,
+            ['recovery' => $ticket],
+        );
     }
 
     /**
@@ -130,7 +153,10 @@ final readonly class FactorSession
      */
     public function startSetup(#[SensitiveParameter] string $ticket): void
     {
-        $this->app->getSession()->set($this->name, ['setup' => $ticket]);
+        $this->app->getSession()->set(
+            $this->name,
+            ['setup' => $ticket],
+        );
     }
 
     /**
@@ -142,7 +168,7 @@ final readonly class FactorSession
     {
         return hash(
             'sha256',
-            $this->name . "\0" . $this->app->getSession()->getId() . "\0"
+            "{$this->name}\0" . $this->app->getSession()->getId() . "\0"
             . $identity->getId() . "\0" . $identity->getAuthKey(),
         );
     }

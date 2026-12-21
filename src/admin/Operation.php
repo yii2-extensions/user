@@ -27,19 +27,21 @@ enum Operation: string
     /**
      * Checks whether the requested transition is possible for a public directory entry.
      *
-     * @param array{confirmed_at: int|string, blocked_at: int|string} $row Account state under consideration.
+     * @param array{confirmed_at: int|string, blocked_at: int|string, ...} $row Account state under consideration.
      */
     public function applies(array $row): bool
     {
         return match ($this) {
             self::BLOCK => (int) $row['blocked_at'] === 0,
-            self::UNBLOCK => (int) $row['blocked_at'] > 0,
-            self::RESET => (int) $row['blocked_at'] === 0 && (int) $row['confirmed_at'] > 0,
+            self::UNBLOCK => $row['blocked_at'] > 0,
+            self::RESET => (int) $row['blocked_at'] === 0 && $row['confirmed_at'] > 0,
         };
     }
 
     /**
      * Returns the account action ID for this operation.
+     *
+     * @return 'admin-block'|'admin-reset'|'admin-unblock'
      */
     public function route(): string
     {

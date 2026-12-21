@@ -254,7 +254,7 @@ final class M261214000001CreateAccounts extends Migration
     }
 
     /**
-     * Uses explicit keys so that adoption can preserve existing IDs without reseeding a shared generator.
+     * Uses explicit keys: each dependent row reuses its identity or account ID instead of a generator of its own.
      */
     private function key(): ColumnSchemaBuilder
     {

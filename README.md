@@ -14,6 +14,12 @@
     <a href="https://github.com/yii2-extensions/user/actions/workflows/build.yml" target="_blank">
         <img src="https://img.shields.io/github/actions/workflow/status/yii2-extensions/user/build.yml?style=for-the-badge&label=PHPUnit&logo=github" alt="PHPUnit">
     </a>
+    <a href="https://codecov.io/github/yii2-extensions/user" target="_blank">
+        <img src="https://img.shields.io/codecov/c/github/yii2-extensions/user.svg?style=for-the-badge&logo=codecov&logoColor=white&label=Coverage" alt="Coverage">
+    </a>
+    <a href="https://dashboard.stryker-mutator.io/reports/github.com/yii2-extensions/user/main" target="_blank">
+        <img src="https://img.shields.io/endpoint?style=for-the-badge&url=https%3A%2F%2Fbadge-api.stryker-mutator.io%2Fgithub.com%2Fyii2-extensions%2Fuser%2Fmain" alt="Mutation Testing">
+    </a>
     <a href="https://github.com/yii2-extensions/user/actions/workflows/static.yml" target="_blank">
         <img src="https://img.shields.io/github/actions/workflow/status/yii2-extensions/user/static.yml?style=for-the-badge&label=PHPStan&logo=github" alt="PHPStan">
     </a>
@@ -174,13 +180,11 @@ limit and link lifetime.
 
 ## Documentation
 
-Practical guides for installing the schema, configuring the account flows, adopting existing accounts and running the
-test suite.
+Practical guides for installing the schema, configuring the account flows and running the test suite.
 
 - 📚 [Installation Guide](https://github.com/yii2-extensions/user/blob/main/docs/installation.md)
 - ⚙️ [Configuration Guide](https://github.com/yii2-extensions/user/blob/main/docs/configuration.md)
 - 💡 [Usage Examples](https://github.com/yii2-extensions/user/blob/main/docs/examples.md)
-- 🔄 [Account Import Guide](https://github.com/yii2-extensions/user/blob/main/docs/account-import.md)
 - 🧪 [Testing Guide](https://github.com/yii2-extensions/user/blob/main/docs/testing.md)
 
 ## Package information
@@ -191,7 +195,7 @@ test suite.
 
 ## Project status
 
-[![PHPStan Level 5](https://img.shields.io/badge/PHPStan-Level%205-4F5D95.svg?style=for-the-badge&logo=github&logoColor=white)](https://github.com/yii2-extensions/user/actions/workflows/static.yml)
+[![PHPStan Level Max](https://img.shields.io/badge/PHPStan-Level%20Max-4F5D95.svg?style=for-the-badge&logo=github&logoColor=white)](https://github.com/yii2-extensions/user/actions/workflows/static.yml)
 [![Quality](https://img.shields.io/github/actions/workflow/status/yii2-extensions/user/quality.yml?style=for-the-badge&label=Quality&logo=github)](https://github.com/yii2-extensions/user/actions/workflows/quality.yml)
 [![StyleCI](https://img.shields.io/badge/dynamic/xml?url=https%3A%2F%2Fgithub.styleci.io%2Frepos%2F704445204%2Fshield%3Fbranch%3Dmain&query=%2F%2F*%5Blocal-name%28%29%3D%27text%27%5D%5B2%5D&label=StyleCI&style=for-the-badge&logo=github&logoColor=white&color=4F5D95)](https://github.styleci.io/repos/704445204?branch=main)
 

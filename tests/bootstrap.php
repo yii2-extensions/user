@@ -13,5 +13,6 @@ if (!class_exists(Yii::class)) {
 }
 
 // The portable cases belong only to the configured driver. An unmatched group must fail as an empty suite.
-$dsn = getenv('YII_USER_TEST_DSN') ?: 'sqlite::memory:';
+$dsn = getenv('YII_USER_TEST_DSN');
+$dsn = is_string($dsn) && $dsn !== '' ? $dsn : 'sqlite::memory:';
 define('YII_USER_TEST_DRIVER', strtolower(explode(':', $dsn, 2)[0]));

@@ -11,11 +11,13 @@ use yii\base\InvalidConfigException;
 use yii\db\Connection;
 use yii2\extensions\user\registration\{AccountRecord, Credentials, IdentityRecord, RegistrationCommand};
 use yii2\extensions\user\session\{AccountIdentity, PasswordAuthentication};
-use yii2\extensions\user\storage\{AccountEvent, AccountStorage, Attempt};
+use yii2\extensions\user\storage\{AccountEvent, AccountStorage, Attempt, Row};
 
 use function bin2hex;
 use function hash;
 use function is_array;
+use function is_int;
+use function is_string;
 use function random_bytes;
 use function time;
 
@@ -63,7 +65,9 @@ final readonly class AccountLinks
     {
         $token = bin2hex(random_bytes(32));
 
-        return self::store($id, self::RESET, $email, self::digest(self::RESET, $token)) ? $token : null;
+        return self::store($id, self::RESET, $email, self::digest(self::RESET, $token))
+            ? $token
+            : null;
     }
 
     /**
@@ -122,13 +126,16 @@ final readonly class AccountLinks
                 ->andWhere(['>', 'confirmed_at', 0])
                 ->scalar(RegistrationCommand::connectionFor($this->db));
 
-            if ($id !== false) {
+            if (is_int($id) || is_string($id)) {
                 $this->issue($id, self::RESET, $email, $sender);
             }
         } catch (InvalidConfigException $failure) {
             throw $failure;
         } catch (Throwable $failure) {
-            Yii::warning('Unable to request an account recovery link. Failure: ' . $failure::class, __METHOD__);
+            Yii::warning(
+                'Unable to request an account recovery link. Failure: ' . $failure::class,
+                __METHOD__,
+            );
         }
     }
 
@@ -173,7 +180,12 @@ final readonly class AccountLinks
     ): bool {
         try {
             $storage = new AccountStorage($this->db);
-            $match = ['purpose' => $purpose, 'digest' => self::digest($purpose, $token)];
+
+            $match = [
+                'purpose' => $purpose,
+                'digest' => self::digest($purpose, $token),
+            ];
+
             $link = LinkRecord::find()
                 ->select(['account_id', 'email'])
                 ->where($match)
@@ -185,8 +197,9 @@ final readonly class AccountLinks
                 return false;
             }
 
-            $id = $link['account_id'];
-            $email = $link['email'];
+            $id = Row::id($link, 'account_id');
+            $email = Row::string($link, 'email');
+
             $hash = $password === null ? null : Credentials::hash($password);
 
             return $storage->transaction(static function () use ($owner, $id, $match, $hash, $email, $purpose): bool {
@@ -195,7 +208,11 @@ final readonly class AccountLinks
                 }
 
                 if (LinkRecord::deleteAll(
-                    ['and', [...$match, 'account_id' => $id, 'email' => $email], ['>', 'expires_at', time()]],
+                    [
+                        'and',
+                        [...$match, 'account_id' => $id, 'email' => $email],
+                        ['>', 'expires_at', time()],
+                    ],
                 ) !== 1) {
                     return false;
                 }
@@ -208,7 +225,10 @@ final readonly class AccountLinks
                     return false;
                 }
 
-                if (AccountRecord::updateAll($hash === null ? ['email' => $email] : ['password_hash' => $hash], $where) !== 1) {
+                if (AccountRecord::updateAll(
+                    $hash === null ? ['email' => $email] : ['password_hash' => $hash],
+                    $where,
+                ) !== 1) {
                     return false;
                 }
 
@@ -220,7 +240,10 @@ final readonly class AccountLinks
         } catch (InvalidConfigException $failure) {
             throw $failure;
         } catch (Throwable $failure) {
-            Yii::warning('Unable to redeem the account link. Failure: ' . $failure::class, __METHOD__);
+            Yii::warning(
+                'Unable to redeem the account link. Failure: ' . $failure::class,
+                __METHOD__,
+            );
 
             return false;
         }
@@ -234,7 +257,7 @@ final readonly class AccountLinks
      */
     private static function digest(string $purpose, #[SensitiveParameter] string $token): string
     {
-        return hash('sha256', $purpose . "\0" . $token);
+        return hash('sha256', "{$purpose}\0{$token}");
     }
 
     /**
@@ -257,7 +280,9 @@ final readonly class AccountLinks
     ): void {
         try {
             $token = bin2hex(random_bytes(32));
+
             $digest = self::digest($purpose, $token);
+
             $storage = new AccountStorage($this->db);
 
             $issued = $storage->transaction(static function () use ($id, $owner, $purpose, $email, $digest): bool {
@@ -282,7 +307,10 @@ final readonly class AccountLinks
         } catch (InvalidConfigException $failure) {
             throw $failure;
         } catch (Throwable $failure) {
-            Yii::warning('Unable to issue the account link. Failure: ' . $failure::class, __METHOD__);
+            Yii::warning(
+                'Unable to issue the account link. Failure: ' . $failure::class,
+                __METHOD__,
+            );
         }
     }
 
@@ -304,8 +332,15 @@ final readonly class AccountLinks
         string $digest,
     ): bool {
         $now = time();
-        $where = ['account_id' => $id, 'purpose' => $purpose];
-        $previous = LinkRecord::find()->select('issued_at')->where($where)->scalar();
+
+        $where = [
+            'account_id' => $id,
+            'purpose' => $purpose,
+        ];
+
+        $previous = LinkRecord::find()
+            ->select('issued_at')
+            ->where($where)->scalar();
 
         if ($previous !== false && (int) $previous > $now - self::INTERVAL) {
             return false;

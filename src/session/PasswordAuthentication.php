@@ -12,6 +12,7 @@ use yii2\extensions\user\storage\AccountStorage;
 
 use function count;
 use function in_array;
+use function is_array;
 use function is_string;
 use function password_needs_rehash;
 use function strtolower;
@@ -60,7 +61,7 @@ final class PasswordAuthentication
      * Checks submitted credentials against an active account's persisted Argon2 hash.
      *
      * @param mixed $username Submitted username. Accepts non-empty strings up to 255 bytes, matched after trimming and
-     * ASCII lowercasing, the canonical form that registration and import store.
+     * ASCII lowercasing, the canonical form that registration stores.
      * @param mixed $password Submitted password. Accepts non-empty strings up to 1,024 bytes.
      *
      * @throws InvalidConfigException If the PHP runtime does not support Argon2id.
@@ -81,15 +82,16 @@ final class PasswordAuthentication
         }
 
         $username = strtolower(trim($username));
+
         $db = AccountIdentity::db();
         $writer = RegistrationCommand::connectionFor($db);
         $rows = AccountIdentity::activeRecords()
             ->addSelect(['a.password_hash'])
             ->andWhere(['a.username' => $username])
-            ->limit(2)
             ->all($writer);
 
-        $row = count($rows) === 1 ? $rows[0] : [];
+        $row = count($rows) === 1 ? ($rows[0] ?? null) : null;
+        $row = is_array($row) ? $row : [];
 
         $hash = $row['password_hash'] ?? null;
 

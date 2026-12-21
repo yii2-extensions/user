@@ -21,7 +21,7 @@ use function trim;
 use const FILTER_VALIDATE_EMAIL;
 
 /**
- * Canonical identifiers and password rules shared by registration, adoption and account changes.
+ * Canonical identifiers and password rules shared by registration and account changes.
  */
 final class Credentials
 {
@@ -66,7 +66,7 @@ final class Credentials
      *
      * @param mixed $password Proposed password before hashing.
      *
-     * @phpstan-assert-if-true string $password
+     * @phpstan-assert-if-true =string $password
      */
     public static function validPassword(#[SensitiveParameter] mixed $password): bool
     {
@@ -75,7 +75,7 @@ final class Credentials
     }
 
     /**
-     * Checks the canonical account name accepted at registration and import.
+     * Checks the canonical account name accepted at registration.
      *
      * @param mixed $username Proposed ASCII account name.
      *

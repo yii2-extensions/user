@@ -1,12 +1,28 @@
 includes:
-    - vendor/yii2-extensions/phpstan/extension.neon
+    - phar://phpstan.phar/conf/bleedingEdge.neon
 
 parameters:
     # Yii 2.0.x does not autoload the Yii class; the test bootstrap loads it for both supported versions.
     bootstrapFiles:
         - tests/bootstrap.php
-    level: 5
+
+    level: max
+
+    phpVersion: 80300
+
     paths:
         - src
+        - tests
+
     yii2:
         config_path: tests/support/phpstan-config.php
+
+    # Enable strict advanced checks
+    checkImplicitMixed: true
+    checkBenevolentUnionTypes: true
+    checkUninitializedProperties: true
+    checkMissingCallableSignature: true
+    checkTooWideReturnTypesInProtectedAndPublicMethods: true
+    reportAnyTypeWideningInVarTag: true
+    reportPossiblyNonexistentConstantArrayOffset: true
+    reportPossiblyNonexistentGeneralArrayOffset: true

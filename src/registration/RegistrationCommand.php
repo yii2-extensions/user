@@ -17,7 +17,8 @@ use yii2\extensions\user\storage\AccountCommand;
 final class RegistrationCommand extends Command
 {
     /**
-     * @var WeakMap<Schema, Connection>|null Scoped connections keyed by the schema of the host connection they share.
+     * @var WeakMap<Schema, ScopedConnection>|null Scoped connections keyed by the schema of the host connection they
+     * share.
      */
     private static WeakMap|null $scoped = null;
 
@@ -34,15 +35,17 @@ final class RegistrationCommand extends Command
     {
         $pdo = $db->getMasterPdo();
 
-        // Yii discards the host schema on close(), which releases the entry and the PDO it shares.
+        // Yii discards the host schema on close(), which releases the entry; its owner then closes the scoped
+        // connection, so the shared PDO does not wait for the cycle collector.
         $schema = $db->getSchema();
 
         self::$scoped ??= new WeakMap();
 
-        $scoped = self::$scoped[$schema] ?? null;
+        $scoped = (self::$scoped[$schema] ?? null)?->connection;
 
         if ($scoped === null || $scoped->pdo !== $pdo || $scoped->tablePrefix !== $db->tablePrefix) {
-            $scoped = self::$scoped[$schema] = self::scope($db, $pdo, $schema);
+            $scoped = self::scope($db, $pdo, $schema);
+            self::$scoped[$schema] = new ScopedConnection($scoped);
         }
 
         $scoped->enableLogging = $db->enableLogging;
@@ -63,7 +66,7 @@ final class RegistrationCommand extends Command
      * Uses Yii's SQLite conflict handling. Registration checks the conflicting identifiers after rollback.
      *
      * @param string $table Destination table.
-     * @param array<string, mixed>|Query $columns Bound attributes or a query providing the values.
+     * @param array<mixed>|Query $columns Bound attributes or a query providing the values.
      */
     public function insert($table, #[SensitiveParameter] $columns): static
     {
@@ -89,7 +92,7 @@ final class RegistrationCommand extends Command
                 'tablePrefix' => $db->tablePrefix,
                 'driverName' => $driver,
                 'schemaMap' => [
-                    $driver => [
+                    $driver ?? '' => [
                         'class' => $schema::class,
                         'defaultSchema' => $schema->defaultSchema,
                     ],

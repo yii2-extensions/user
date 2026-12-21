@@ -30,19 +30,28 @@ final class AccountConcurrencyTest extends DatabaseTestCase
         self::assertTrue($accepted, 'The concurrent test requires a pending registration.');
         self::assertSame(
             ['accepted', 'spent'],
-            ConcurrentProof::race($this->db, ['operation' => 'confirmation', 'code' => $mail->messages[0]['token']]),
+            ConcurrentProof::race($this->db, ['operation' => 'confirmation', 'code' => $mail->message(0)['token']]),
             'Confirmation must change account status exactly once.',
         );
 
-        $owner = AccountIdentity::load($this->db, $this->rows('account')->select('id')->scalar($this->db));
+        $id = $this->rows('account')->select('id')->scalar($this->db);
+
+        if (!is_int($id) && !is_string($id)) {
+            self::fail('The confirmed account must have an ID.');
+        }
+
+        $owner = AccountIdentity::load($this->db, $id);
         self::assertNotNull($owner, 'The winner must leave one active owner.');
         $clock = new FactorClock();
         $key = random_bytes(32);
         $service = new AccountFactors($this->db, new Authenticator('Example', 'key', ['key' => $key], $clock));
         $pending = $service->begin($owner, self::PASSWORD);
-        $seed = $service->provisioning($owner, $pending)['secret'];
+        $provisioning = $service->provisioning($owner, $pending);
+        self::assertNotNull($provisioning, 'The pending setup must expose its manual key.');
+        $seed = $provisioning['secret'];
         $result = $service->activate($owner, $pending, $clock->code($seed));
         self::assertIsArray($result, 'The authenticator must start with an accepted setup code.');
+        self::assertArrayHasKey(0, $result['codes'], 'The setup must print at least one recovery code.');
         $proof = ['id' => $owner->getId(), 'key' => bin2hex($key)];
 
         self::assertSame(
@@ -59,7 +68,7 @@ final class AccountConcurrencyTest extends DatabaseTestCase
         (new AccountLinks($this->db))->requestReset($email, $mail->sender('reset'));
         self::assertSame(
             ['accepted', 'spent'],
-            ConcurrentProof::race($this->db, ['operation' => 'password', 'code' => $mail->messages[1]['token']]),
+            ConcurrentProof::race($this->db, ['operation' => 'password', 'code' => $mail->message(1)['token']]),
             'Only one request may consume the password link.',
         );
         self::assertSame(
@@ -129,9 +138,13 @@ final class AccountConcurrencyTest extends DatabaseTestCase
      */
     protected function sqliteDsn(): string
     {
-        $this->file = tempnam(sys_get_temp_dir(), 'yii-account-race-');
+        $file = tempnam(sys_get_temp_dir(), 'yii-account-race-');
 
-        return 'sqlite:' . $this->file;
+        self::assertNotFalse($file, 'The shared database needs a temporary file.');
+
+        $this->file = $file;
+
+        return 'sqlite:' . $file;
     }
 
     /**

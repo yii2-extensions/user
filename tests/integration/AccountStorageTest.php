@@ -12,6 +12,7 @@ use Yii;
 use yii\base\{Event, InvalidConfigException, ModelEvent};
 use yii\console\Application;
 use yii\db\{AfterSaveEvent, Connection, Exception};
+use yii\helpers\ArrayHelper;
 use yii\log\Logger;
 use yii2\extensions\user\confirmation\{Confirmation, ConfirmationDelivery, ConfirmationRecord};
 use yii2\extensions\user\migration\M261214000001CreateAccounts;
@@ -92,6 +93,16 @@ final class AccountStorageTest extends DatabaseTestCase
 
                     parse_str((string) parse_url($url, PHP_URL_QUERY), $params);
 
+                    self::assertArrayHasKey(
+                        'token',
+                        $params,
+                        'The confirmation link must carry a token.',
+                    );
+                    self::assertIsString(
+                        $params['token'],
+                        'The confirmation token must be text.',
+                    );
+
                     $links[] = $params['token'];
                 }
             );
@@ -125,9 +136,12 @@ final class AccountStorageTest extends DatabaseTestCase
                 (int) $this->rows('identity')->count('*', $this->db),
                 'Duplicates must roll back their IDs.',
             );
+            // The delivery callback appends by reference, so each count reads a fresh copy of the links.
+            $sent = $links;
+
             self::assertCount(
                 1,
-                $links,
+                $sent,
                 'Duplicates must preserve a single link.',
             );
 
@@ -137,6 +151,62 @@ final class AccountStorageTest extends DatabaseTestCase
             $identity = $this
                 ->rows('identity')
                 ->one($this->db);
+
+            self::assertIsArray(
+                $row,
+                'The account row must exist.',
+            );
+            self::assertIsArray(
+                $identity,
+                'The identity row must exist.',
+            );
+            self::assertArrayHasKey(
+                'id',
+                $identity,
+                'The identity row must carry an ID.',
+            );
+            self::assertArrayHasKey(
+                'auth_key',
+                $identity,
+                'The identity row must carry a session key.',
+            );
+            self::assertArrayHasKey(
+                'id',
+                $row,
+                'The account row must carry an ID.',
+            );
+            self::assertArrayHasKey(
+                'email',
+                $row,
+                'The account row must carry an email.',
+            );
+            self::assertArrayHasKey(
+                'password_hash',
+                $row,
+                'The account row must carry a password hash.',
+            );
+            self::assertIsScalar(
+                $identity['id'],
+                'The identity ID must be a scalar.',
+            );
+            self::assertIsString(
+                $identity['auth_key'],
+                'The session key must be text.',
+            );
+            self::assertIsString(
+                $row['email'],
+                'The stored email must be text.',
+            );
+            self::assertIsString(
+                $row['password_hash'],
+                'The stored hash must be text.',
+            );
+
+            if (!is_int($row['id']) && !is_string($row['id'])) {
+                self::fail(
+                    'The account ID must be an integer or text.',
+                );
+            }
 
             self::assertSame(
                 (string) $identity['id'],
@@ -149,11 +219,18 @@ final class AccountStorageTest extends DatabaseTestCase
                 ->select('digest')
                 ->scalar($this->db);
 
+            self::assertIsString(
+                $digest,
+                'The pending digest must be text.',
+            );
+
             $confirmation->resend('one@example.test');
+
+            $sent = $links;
 
             self::assertCount(
                 1,
-                $links,
+                $sent,
                 'Immediate resends must observe the cooldown.',
             );
 
@@ -165,9 +242,11 @@ final class AccountStorageTest extends DatabaseTestCase
 
             $confirmation->resend('one@example.test');
 
+            $sent = $links;
+
             self::assertCount(
                 2,
-                $links,
+                $sent,
                 'An eligible resend must rotate the pending link.',
             );
 
@@ -185,15 +264,15 @@ final class AccountStorageTest extends DatabaseTestCase
                 'Losing a race to a resend must roll back the provisional confirmation.',
             );
             self::assertFalse(
-                $confirmation->confirm($links[0]),
+                $confirmation->confirm($sent[0]),
                 'The replaced token must be unusable.',
             );
             self::assertTrue(
-                $confirmation->confirm($links[1]),
+                $confirmation->confirm($sent[1]),
                 'The fresh link must confirm the account.',
             );
             self::assertFalse(
-                $confirmation->confirm($links[1]),
+                $confirmation->confirm($sent[1]),
                 'The same link must be spent after commit.',
             );
 
@@ -205,7 +284,7 @@ final class AccountStorageTest extends DatabaseTestCase
                 'The test must observe real Yii SQL logs.',
             );
 
-            foreach ([$password, $row['password_hash'], $identity['auth_key'], $digest, ...$links] as $secret) {
+            foreach ([$password, $row['password_hash'], $identity['auth_key'], $digest, ...$sent] as $secret) {
                 self::assertStringNotContainsString(
                     $secret,
                     $diagnostics,
@@ -220,12 +299,14 @@ final class AccountStorageTest extends DatabaseTestCase
 
         try {
             $storage->transaction(
-                static function (): never {
-                    AccountRecord::updateAll(['blocked_at' => time()]);
+                static function (): bool {
+                    if (AccountRecord::updateAll(['blocked_at' => time()]) === 1) {
+                        throw new RuntimeException(
+                            'Synthetic rollback.',
+                        );
+                    }
 
-                    throw new RuntimeException(
-                        'Synthetic rollback.',
-                    );
+                    return true;
                 }
             );
 
@@ -315,6 +396,32 @@ final class AccountStorageTest extends DatabaseTestCase
             Attempt::purge($this->db),
             'Both expired counters must be reported.',
         );
+
+        $remaining = [];
+
+        foreach ($this->rows('account_attempt')->select(['bucket', 'attempts'])->all($this->db) as $row) {
+            self::assertIsArray(
+                $row,
+                'Each remaining counter must be a row.',
+            );
+            self::assertArrayHasKey(
+                'bucket',
+                $row,
+                'Each remaining counter must carry its bucket.',
+            );
+            self::assertArrayHasKey(
+                'attempts',
+                $row,
+                'Each remaining counter must carry its attempts.',
+            );
+            self::assertIsScalar(
+                $row['attempts'],
+                'The attempt count must be a scalar.',
+            );
+
+            $remaining[] = [$row['bucket'], (string) $row['attempts']];
+        }
+
         self::assertSame(
             [
                 [
@@ -322,10 +429,7 @@ final class AccountStorageTest extends DatabaseTestCase
                     '2',
                 ],
             ],
-            array_map(
-                static fn(array $row): array => [$row['bucket'], (string) $row['attempts']],
-                $this->rows('account_attempt')->select(['bucket', 'attempts'])->all($this->db),
-            ),
+            $remaining,
             'Only the live counter must remain with its attempts.',
         );
         self::assertNull(
@@ -526,10 +630,14 @@ final class AccountStorageTest extends DatabaseTestCase
         $inserted = null;
 
         $before = static function (ModelEvent $event) use (&$explicit): void {
-            $explicit = array_key_exists('id', $event->sender->getDirtyAttributes());
+            if ($event->sender instanceof IdentityRecord) {
+                $explicit = array_key_exists('id', $event->sender->getDirtyAttributes());
+            }
         };
         $after = static function (AfterSaveEvent $event) use (&$inserted): void {
-            $inserted = $event->sender->getPrimaryKey();
+            if ($event->sender instanceof IdentityRecord) {
+                $inserted = $event->sender->getPrimaryKey();
+            }
         };
 
         Event::on(
@@ -562,6 +670,12 @@ final class AccountStorageTest extends DatabaseTestCase
             self::assertFalse(
                 $explicit,
                 'The identity insert must let the database generate its primary key.',
+            );
+        }
+
+        if (!is_int($inserted) && !is_string($inserted)) {
+            self::fail(
+                'The inserted identity key must be an integer or text.',
             );
         }
 
@@ -627,6 +741,12 @@ final class AccountStorageTest extends DatabaseTestCase
         $host = new Connection(['dsn' => 'sqlite::memory:', 'tablePrefix' => 'x_']);
 
         $first = RegistrationCommand::connectionFor($host);
+
+        self::assertNotNull(
+            $first->pdo,
+            'The scoped connection must be open.',
+        );
+
         $released = WeakReference::create($first->pdo);
 
         self::assertSame(
@@ -640,7 +760,7 @@ final class AccountStorageTest extends DatabaseTestCase
             'The scoped connection must share the host PDO.',
         );
         self::assertFalse(
-            $first->schemaCache,
+            ArrayHelper::getValue($first, 'schemaCache'),
             'The host schema cache component must stay unused.',
         );
 
