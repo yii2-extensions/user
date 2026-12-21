@@ -74,7 +74,9 @@ final readonly class AccountMail implements ConfirmationDelivery
 
         // A failed handoff leaves the account pending; the visitor still sees a neutral receipt.
         if (!$sent) {
-            throw new RuntimeException('Account mail delivery failed.');
+            throw new RuntimeException(
+                'Account mail delivery failed.',
+            );
         }
     }
 }
@@ -84,7 +86,9 @@ final class StaffNeedsSecondFactor implements LoginAdmission
 {
     public function decide(AccountIdentity $identity): LoginDecision
     {
-        $staff = Yii::$app->getAuthManager()->checkAccess($identity->getId(), 'accounts.view');
+        $staff = Yii::$app
+            ->getAuthManager()
+            ->checkAccess($identity->getId(), 'accounts.view');
 
         // Staff without an enrolled authenticator cannot sign in at all, so enroll them before granting the role.
         return $staff ? LoginDecision::REQUIRES_SECOND_FACTOR : LoginDecision::COMPLETE;
@@ -139,19 +143,15 @@ return [
 
 What that configuration does, route by route:
 
-```php
-// account/register      Creates a pending account. A taken username or email gets the same receipt as a new one,
-//                       so the form never reveals who is registered.
-// account/confirm       Proves the mailbox once, within an hour, and leaves the visitor signed out.
-// account/login         Verifies the password, then asks StaffNeedsSecondFactor. An enrolled account stays a guest
-//                       until account/challenge accepts a device code or a recovery code.
-// account/recover       Mails a 30-minute reset link. Choosing the new password signs every session out and keeps
-//                       the authenticator enrolled.
-// account/setup         Shows the QR code after the owner reenters the password, then prints eight recovery codes.
-// account/email         Changes the sign-in address only after the new mailbox proves the link.
-// account/admin         Lists accounts for staff. Block, unblock and reset each need their own permission and the
-//                       operator's current password.
-```
+| Route              | What happens                                                                                                                                                     |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `account/register` | Creates a pending account. A taken username or email gets the same receipt as a new one, so the form never reveals who is registered.                            |
+| `account/confirm`  | Proves the mailbox once, within an hour, and leaves the visitor signed out.                                                                                      |
+| `account/login`    | Verifies the password, then asks `StaffNeedsSecondFactor`. An enrolled account stays a guest until `account/challenge` accepts a device code or a recovery code. |
+| `account/recover`  | Mails a 30-minute reset link. Choosing the new password signs every session out and keeps the authenticator enrolled.                                            |
+| `account/setup`    | Shows the QR code after the owner reenters the password, then prints eight recovery codes.                                                                       |
+| `account/email`    | Changes the sign-in address only after the new mailbox proves the link.                                                                                          |
+| `account/admin`    | Lists accounts for staff. Block, unblock and reset each need their own permission and the operator's current password.                                           |
 
 Guards, `access` filters and `Yii::$app->user` keep working as in any Yii application: the module signs the identity in
 and the rest of the application reads it.
