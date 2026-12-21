@@ -23,10 +23,21 @@ permissions:
 
 jobs:
   phpstan:
+    name: PHPStan with Yii ${{ matrix.yii }}
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ["8.3", "8.5", "8.6"]
+        yii: ["2.0.56", "22.0.x-dev"]
     uses: php-forge/actions/.github/workflows/phpstan.yml@4aaec87a6fdc921e51a554912ceb07dacf18916f # v3.0.2
     secrets:
       AUTH_TOKEN: ${{ secrets.AUTH_TOKEN }}
     with:
+      # HTML Purifier currently declares PHP support through 8.5.
+      composer-command: >-
+        update --with yiisoft/yii2:${{ matrix.yii }}${{ matrix.php == '8.6' && ' --ignore-platform-req=php+' || '' }}
+      composer-version: "2.11.4"
+      concurrency-group: phpstan-${{ matrix.yii }}-${{ github.workflow }}-${{ github.ref }}
       os: '["ubuntu-latest"]'
-      php-version: '["8.5"]'
+      php-version: "[${{ matrix.php }}]"
       command-options: analyse --no-progress --error-format=table --memory-limit=512M

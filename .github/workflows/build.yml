@@ -15,28 +15,33 @@ permissions:
 
 jobs:
   phpunit:
-    name: PHPUnit tests
-    uses: yii2-framework/actions/.github/workflows/phpunit.yml@1a1132f393d2572abaf9cc1fe75c5c86fce8c211 # v2.0.8
+    name: PHPUnit tests with Yii ${{ matrix.yii }}
+    strategy:
+      fail-fast: false
+      matrix:
+        yii: ["2.0.56", "22.0.x-dev"]
+    uses: yii2-framework/actions/.github/workflows/phpunit.yml@4bd25373aa13fc03cc8407d4c2d6c125e51c5e37 # v2.0.10
     with:
-      composer-version: "2.10.3"
+      composer-command: require yiisoft/yii2:${{ matrix.yii }}
+      composer-version: "2.11.4"
+      concurrency-group: phpunit-${{ matrix.yii }}-${{ github.workflow }}-${{ github.ref }}
       coverage-driver: none
       extensions: dom, filter, json, libxml, mbstring, openssl, pdo_sqlite, sodium, tokenizer, xmlwriter, zip, zlib
       os: '["ubuntu-latest"]'
       php-version: "[8.3, 8.4, 8.5]"
 
   phpunit-next:
-    name: PHPUnit tests (experimental PHP 8.6)
-    uses: yii2-framework/actions/.github/workflows/phpunit.yml@1a1132f393d2572abaf9cc1fe75c5c86fce8c211 # v2.0.8
+    name: PHPUnit tests (PHP 8.6) with Yii ${{ matrix.yii }}
+    strategy:
+      fail-fast: false
+      matrix:
+        yii: ["2.0.56", "22.0.x-dev"]
+    uses: yii2-framework/actions/.github/workflows/phpunit.yml@4bd25373aa13fc03cc8407d4c2d6c125e51c5e37 # v2.0.10
     with:
       # HTML Purifier does not yet declare support for PHP 8.6.
-      composer-flags: >-
-        --prefer-dist
-        --no-interaction
-        --no-progress
-        --optimize-autoloader
-        --ansi
-        --ignore-platform-req=php+
-      composer-version: "2.10.3"
+      composer-command: require yiisoft/yii2:${{ matrix.yii }} --ignore-platform-req=php+
+      composer-version: "2.11.4"
+      concurrency-group: phpunit-next-${{ matrix.yii }}-${{ github.workflow }}-${{ github.ref }}
       coverage-driver: none
       extensions: dom, filter, json, libxml, mbstring, openssl, pdo_sqlite, sodium, tokenizer, xmlwriter, zip, zlib
       os: '["ubuntu-latest"]'

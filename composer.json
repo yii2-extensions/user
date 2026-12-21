@@ -1,31 +1,50 @@
 {
     "name": "yii2-extensions/user",
     "type": "yii2-extension",
-    "description": "Standalone account sessions for Yii 22.0",
+    "description": "Account registration, sign-in, recovery and administration for Yii2.",
     "keywords": [
+        "authentication",
+        "registration",
+        "user management",
         "yii2",
-        "module",
-        "user management"
+        "yii2-extension"
     ],
-    "license": "mit",
+    "license": "BSD-3-Clause",
+    "support": {
+        "issues": "https://github.com/yii2-extensions/user/issues",
+        "source": "https://github.com/yii2-extensions/user"
+    },
+    "authors": [
+        {
+            "name": "Wilmer Arambula",
+            "homepage": "https://github.com/terabytesoftw",
+            "role": "Developer"
+        }
+    ],
     "prefer-stable": true,
     "require": {
         "php": ">=8.3",
         "ext-filter": "*",
         "ext-pdo": "*",
+        "ext-sodium": "*",
+        "ext-xmlwriter": "*",
+        "bacon/bacon-qr-code": "^3.1.1",
+        "psr/clock": "^1.0",
+        "spomky-labs/otphp": "^11.6",
         "ui-awesome/html": "^0.7",
-        "yiisoft/yii2": "^22.0@dev"
+        "yiisoft/yii2": "~2.0.56 || ^22.0@dev"
     },
     "require-dev": {
-        "maglnet/composer-require-checker": "^4.20",
+        "composer/composer": "^2.11.4",
+        "maglnet/composer-require-checker": "^4.17",
         "php-forge/coding-standard": "^0.3",
         "php-forge/foxy": "^0.4",
         "phpstan/phpstan": "^2.2",
         "phpunit/phpunit": "^12.5",
-        "yii2-extensions/phpstan": "^0.6"
+        "yii2-extensions/phpstan": "^0.7"
     },
     "suggest": {
-        "ext-pdo_sqlite": "Enables the opt-in registration preview."
+        "ext-pdo_sqlite": "Use SQLite for local account storage and tests."
     },
     "autoload": {
         "psr-4": {
@@ -39,7 +58,7 @@
     },
     "extra": {
         "branch-alias": {
-            "dev-main": "1.0.x-dev"
+            "dev-main": "0.1.x-dev"
         }
     },
     "config": {
@@ -53,6 +72,7 @@
         }
     },
     "scripts": {
+        "actionlint": "actionlint",
         "check-dependencies": "composer-require-checker check",
         "ecs": "ecs check --fix",
         "ecs-check": "ecs check --ansi",
@@ -62,6 +82,7 @@
         "test": "phpunit"
     },
     "scripts-descriptions": {
+        "actionlint": "Lints GitHub Actions workflows with actionlint.",
         "check-dependencies": "Verifies that used symbols are declared as Composer dependencies.",
         "ecs": "Applies coding standard fixes with ECS.",
         "ecs-check": "Checks coding standards with ECS without modifying files.",
@@ -69,5 +90,11 @@
         "rector": "Applies automated refactoring with Rector.",
         "rector-check": "Previews Rector refactoring without modifying files.",
         "test": "Runs PHPUnit."
-    }
+    },
+    "repositories": [
+        {
+            "type": "composer",
+            "url": "https://asset-packagist.org"
+        }
+    ]
 }

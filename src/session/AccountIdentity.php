@@ -8,7 +8,8 @@ use SensitiveParameter;
 use Yii;
 use yii\base\InvalidConfigException;
 use yii\db\{Connection, Query};
-use yii\web\IdentityInterface;
+use yii\web\{Application, IdentityInterface};
+use yii2\extensions\user\registration\RegistrationCommand;
 
 use function is_int;
 use function is_string;
@@ -28,8 +29,7 @@ final readonly class AccountIdentity implements IdentityInterface
         private int|string $id,
         #[SensitiveParameter]
         private string $authKey,
-    ) {
-    }
+    ) {}
 
     /**
      * Builds the common identity query for confirmed, unblocked accounts.
@@ -76,9 +76,23 @@ final readonly class AccountIdentity implements IdentityInterface
             return null;
         }
 
-        $row = self::activeRecords()->andWhere(['i.id' => $id])->one(self::db());
+        $identity = self::load(self::db(), $id);
+        $app = Yii::$app;
 
-        return $row === false ? null : self::fromRow($row);
+        if ($identity !== null && $app instanceof Application && $app->getSession()->getIsActive()) {
+            $user = $app->getUser();
+            $session = $app->getSession();
+
+            // Reject revoked sessions here, before Yii can interpolate a stale auth key into its warning.
+            if (
+                (string) $session->get($user->idParam) === (string) $id
+                && !$identity->validateAuthKey($session->get($user->authKeyParam))
+            ) {
+                return null;
+            }
+        }
+
+        return $identity;
     }
 
     /**
@@ -128,11 +142,26 @@ final readonly class AccountIdentity implements IdentityInterface
     }
 
     /**
+     * Resolves an active identity from the writer for a fresh admission or a pending challenge.
+     *
+     * @param Connection $db Account database connection for the current application.
+     * @param int|string $id Session or challenge account ID.
+     *
+     * @return self|null Active identity, or `null` for an unavailable or malformed account.
+     */
+    public static function load(Connection $db, int|string $id): self|null
+    {
+        $row = self::activeRecords()->andWhere(['i.id' => $id])->one(RegistrationCommand::connectionFor($db));
+
+        return $row === false ? null : self::fromRow($row);
+    }
+
+    /**
      * Checks the key supplied by Yii against the persisted key.
      *
      * @param mixed $authKey Key stored in the current session.
      *
-     * @return bool Whether the supplied key is a string and matches.
+     * @return bool Whether the supplied key is a `string` and matches.
      */
     public function validateAuthKey(#[SensitiveParameter] $authKey): bool
     {

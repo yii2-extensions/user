@@ -1,0 +1,54 @@
+---
+on:
+  pull_request: &ignore-paths
+    paths-ignore:
+      - "docs/**"
+      - "README.md"
+      - "CHANGELOG.md"
+
+  push: *ignore-paths
+
+name: build-mysql
+
+permissions:
+  contents: read
+
+jobs:
+  mysql:
+    name: MySQL account tests with Yii ${{ matrix.yii }}
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ["8.3", "8.5", "8.6"]
+        yii: ["2.0.56", "22.0.x-dev"]
+    uses: yii2-framework/actions/.github/workflows/phpunit-database.yml@4bd25373aa13fc03cc8407d4c2d6c125e51c5e37 # v2.0.10
+    with:
+      # HTML Purifier currently declares PHP support through 8.5.
+      composer-command: >-
+        require yiisoft/yii2:${{ matrix.yii }}${{ matrix.php == '8.6' && ' --ignore-platform-req=php+' || '' }}
+      composer-version: "2.11.4"
+      concurrency-group: mysql-${{ matrix.yii }}-${{ github.workflow }}-${{ github.ref }}
+      coverage-driver: none
+      database-env: |
+        {
+          "MYSQL_DATABASE": "yii_accounts",
+          "MYSQL_USER": "accounttest",
+          "MYSQL_PASSWORD": "Fixture_${{ github.run_id }}_Db",
+          "MYSQL_ROOT_PASSWORD": "Setup_${{ github.run_id }}_Root"
+        }
+      database-health-cmd: "mysqladmin ping -h 127.0.0.1 --silent"
+      database-health-retries: 15
+      database-image: mysql
+      database-port: 3306
+      database-type: mysql
+      database-versions: '["8.4"]'
+      extensions: dom, filter, mbstring, pdo, pdo_mysql, pdo_sqlite, sodium, xmlwriter, zip
+      php-version: "[${{ matrix.php }}]"
+      phpunit-group: mysql
+      setup-commands: |
+        {
+          echo 'YII_USER_TEST_ISOLATED=1'
+          echo 'YII_USER_TEST_DSN=mysql:host=127.0.0.1;port=3306;dbname=yii_accounts;charset=utf8mb4'
+          echo 'YII_USER_TEST_USERNAME=accounttest'
+          echo "YII_USER_TEST_PASSWORD=Fixture_${GITHUB_RUN_ID}_Db"
+        } >> "$GITHUB_ENV"

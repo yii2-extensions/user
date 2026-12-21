@@ -6,7 +6,8 @@ namespace yii2\extensions\user\session\action;
 
 use Yii;
 use yii\base\InvalidConfigException;
-use yii\web\{ConflictHttpException, Response};
+use yii\web\{ConflictHttpException, Response, TooManyRequestsHttpException};
+use yii2\extensions\user\factor\AccountFactors;
 use yii2\extensions\user\session\{LoginDecision, PasswordAuthentication};
 
 /**
@@ -19,24 +20,17 @@ final class LoginAction extends AccountAction
      *
      * @throws ConflictHttpException if a signed-in visitor submits another login.
      * @throws InvalidConfigException if the action or host application is misconfigured.
+     * @throws TooManyRequestsHttpException if the request exceeds the route limit.
      *
-     * @return Response|string A 303 redirect for a signed-in visitor or form markup for a guest. A failed
-     * submission renders the form with status 422 and does not start an authenticated session.
+     * @return Response|string Form markup or a redirect to the next challenge or local destination.
+     * A failed submission renders the form with status 422 and leaves the visitor unauthenticated.
      */
     public function run(): Response|string
     {
         $module = $this->accountsModule();
         $app = $this->application();
 
-        $admission = $module->loginAdmission;
-        $route = $module->signedInRoute;
-
-        if ($admission === null || !str_starts_with($route, '/') || str_starts_with($route, '//')) {
-            throw new InvalidConfigException(
-                'Configure an account login admission policy and a local signed-in route.',
-            );
-        }
-
+        $route = $this->signedInUrl();
         $request = $app->getRequest();
         $response = $app->getResponse();
         $user = $app->getUser();
@@ -50,29 +44,33 @@ final class LoginAction extends AccountAction
                 );
             }
 
-            return $response->redirect(
-                $app->getUrlManager()->createUrl([$route]),
-                303,
-                false,
-            );
+            return $response->redirect($route, 303, false);
         }
 
+        $session = $this->factorSession();
+        $session->clear();
+
         if ($request->getIsPost()) {
+            $this->limitRequests();
             $identity = (new PasswordAuthentication())->verify(
                 $request->post('username'),
                 $request->post('password'),
             );
 
-            if (
-                $identity !== null
-                && $admission->decide($identity) === LoginDecision::Complete
-                && $user->login($identity, 0)
-            ) {
-                return $response->redirect(
-                    $app->getUrlManager()->createUrl([$route]),
-                    303,
-                    false,
-                );
+            $decision = $identity === null ? LoginDecision::DENY : $module->loginAdmission?->decide($identity);
+
+            if ($identity !== null && $decision !== null && $decision !== LoginDecision::DENY) {
+                $enrolled = AccountFactors::enrolled($app->getDb(), $identity);
+
+                if ($enrolled === true && $module->authenticator !== null) {
+                    $session->challenge($identity, $module->authenticator);
+
+                    return $this->redirectTo('challenge');
+                }
+
+                if ($enrolled === false && $decision === LoginDecision::COMPLETE && $user->login($identity, 0)) {
+                    return $response->redirect($route, 303, false);
+                }
             }
 
             $failure = true;
@@ -84,10 +82,11 @@ final class LoginAction extends AccountAction
         $form = $view->renderFile(
             Yii::getAlias($module->loginView ?? __DIR__ . '/../views/login.php'),
             [
-                'actionUrl' => $app->getUrlManager()->createUrl(['/' . $this->getUniqueId()]),
+                'actionUrl' => $app->getUrlManager()->createUrl(['/' . $this->route()]),
                 'failure' => $failure,
+                'recoverUrl' => $module->passwordReset === null ? null : $this->url('recover'),
                 'registrationUrl' => $module->enableRegistration
-                    ? $app->getUrlManager()->createUrl(['/' . $module->getUniqueId() . '/register'])
+                    ? $app->getUrlManager()->createUrl(['/' . $this->route('register')])
                     : null,
             ],
             $this,
@@ -101,16 +100,5 @@ final class LoginAction extends AccountAction
             ],
             $this,
         );
-    }
-
-    /**
-     * @return list<string> The browser methods accepted by login.
-     */
-    protected function methods(): array
-    {
-        return [
-            'GET',
-            'POST',
-        ];
     }
 }

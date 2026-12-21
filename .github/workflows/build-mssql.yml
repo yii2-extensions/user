@@ -1,0 +1,57 @@
+---
+on:
+  pull_request: &ignore-paths
+    paths-ignore:
+      - "docs/**"
+      - "README.md"
+      - "CHANGELOG.md"
+
+  push: *ignore-paths
+
+name: build-mssql
+
+permissions:
+  contents: read
+
+jobs:
+  mssql:
+    name: SQL Server account tests with Yii ${{ matrix.yii }}
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ["8.3", "8.5", "8.6"]
+        yii: ["2.0.56", "22.0.x-dev"]
+    uses: yii2-framework/actions/.github/workflows/phpunit-database.yml@4bd25373aa13fc03cc8407d4c2d6c125e51c5e37 # v2.0.10
+    with:
+      # HTML Purifier currently declares PHP support through 8.5.
+      composer-command: >-
+        require yiisoft/yii2:${{ matrix.yii }}${{ matrix.php == '8.6' && ' --ignore-platform-req=php+' || '' }}
+      composer-version: "2.11.4"
+      concurrency-group: mssql-${{ matrix.yii }}-${{ github.workflow }}-${{ github.ref }}
+      coverage-driver: none
+      database-env: |
+        {
+          "ACCEPT_EULA": "Y",
+          "MSSQL_PID": "Developer",
+          "MSSQL_SA_PASSWORD": "Fixture_${{ github.run_id }}_Db",
+          "MSSQL_MEMORY_LIMIT_MB": "2048"
+        }
+      database-health-cmd: "/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U SA -P 'Fixture_${{ github.run_id }}_Db' -Q 'SELECT 1'"
+      database-health-retries: 15
+      database-image: mcr.microsoft.com/mssql/server
+      database-port: 1433
+      database-type: mssql
+      database-versions: '["2022-latest"]'
+      extensions: dom, filter, mbstring, pdo, pdo_sqlsrv, pdo_sqlite, sodium, xmlwriter, zip
+      php-version: "[${{ matrix.php }}]"
+      phpunit-group: sqlsrv
+      setup-commands: |
+        sudo ACCEPT_EULA=Y apt-get install -y msodbcsql18
+        docker exec "database-${GITHUB_RUN_ID}" /opt/mssql-tools18/bin/sqlcmd \
+          -C -b -S localhost -U SA -P "Fixture_${GITHUB_RUN_ID}_Db" -Q 'CREATE DATABASE yii_accounts'
+        {
+          echo 'YII_USER_TEST_ISOLATED=1'
+          echo 'YII_USER_TEST_DSN=sqlsrv:Server=127.0.0.1,1433;Database=yii_accounts;Encrypt=no'
+          echo 'YII_USER_TEST_USERNAME=SA'
+          echo "YII_USER_TEST_PASSWORD=Fixture_${GITHUB_RUN_ID}_Db"
+        } >> "$GITHUB_ENV"

@@ -1,0 +1,179 @@
+<?php
+
+declare(strict_types=1);
+
+namespace yii2\extensions\user\tests\support;
+
+use PHPUnit\Framework\TestCase;
+use yii\db\{Connection, Query};
+use yii2\extensions\user\migration\M261214000001CreateAccounts;
+use yii2\extensions\user\registration\Registration;
+use yii2\extensions\user\session\AccountIdentity;
+
+/**
+ * Installs and removes each test's account schema on a disposable database.
+ */
+abstract class DatabaseTestCase extends TestCase
+{
+    protected const string PASSWORD = 'synthetic fixture password';
+
+    protected Connection $db;
+    private M261214000001CreateAccounts $migration;
+
+    /**
+     * Selects the configured service, or SQLite when no DSN is set. SQLite-only cases override it.
+     *
+     * @return array{dsn: string}&array<string, mixed> Connection options without the table prefix.
+     */
+    protected function connection(): array
+    {
+        return [
+            'dsn' => getenv('YII_USER_TEST_DSN') ?: $this->sqliteDsn(),
+            'username' => getenv('YII_USER_TEST_USERNAME') ?: null,
+            'password' => getenv('YII_USER_TEST_PASSWORD') ?: null,
+        ];
+    }
+
+    /**
+     * Installs a fresh schema and enables teardown only after the installation completes.
+     */
+    final protected function installSchema(): void
+    {
+        $migration = new M261214000001CreateAccounts(['db' => $this->db, 'compact' => true]);
+
+        self::assertNotFalse(
+            $migration->up(),
+            'The new account schema must install on an unused prefix.',
+        );
+
+        $this->migration = $migration;
+    }
+
+    /**
+     * Creates an active synthetic account on the selected engine.
+     *
+     * @param string $name Username and local part of the synthetic mailbox.
+     */
+    final protected function member(string $name = 'member'): AccountIdentity
+    {
+        self::assertTrue(
+            (new Registration($this->db))->accept($name, $name . '@example.test', self::PASSWORD),
+            'The test account must be registered.',
+        );
+
+        $this
+            ->db
+            ->createCommand()
+            ->update('{{%account}}', ['confirmed_at' => time()], ['username' => $name])
+            ->execute();
+
+        $id = $this
+            ->rows('account')
+            ->select('id')
+            ->where(['username' => $name])
+            ->scalar($this->db);
+
+        $identity = AccountIdentity::load($this->db, $id);
+
+        self::assertNotNull(
+            $identity,
+            'The confirmed fixture account must resolve to an identity.',
+        );
+
+        return $identity;
+    }
+
+    /**
+     * Removes the fixture with the reverse migration, independently of transaction rollback.
+     */
+    final protected function removeSchema(): void
+    {
+        self::assertNull(
+            $this->db->getTransaction(),
+            'The account operation must release its transaction.',
+        );
+        self::assertNotFalse(
+            $this->migration->down(),
+            'The reverse migration must remove the installed tables.',
+        );
+
+        unset($this->migration);
+
+        self::assertNull(
+            $this->db->getTableSchema('{{%identity}}', true),
+            'The reverse migration must drop the identity table.',
+        );
+    }
+
+    /**
+     * Returns rows from the test's own table prefix.
+     *
+     * @param string $table Logical account table name.
+     */
+    final protected function rows(string $table): Query
+    {
+        return (new Query())->from('{{%' . $table . '}}');
+    }
+
+    /**
+     * Creates a randomly prefixed schema. External services require explicit fixture configuration.
+     */
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $options = $this->connection();
+
+        if (getenv('YII_USER_TEST_DSN') && $options['dsn'] !== 'sqlite::memory:') {
+            self::assertSame(
+                '1',
+                getenv('YII_USER_TEST_ISOLATED'),
+                'External tests require an explicitly isolated database.',
+            );
+        }
+
+        $this->db = new Connection(
+            [
+                ...$options,
+                'tablePrefix' => 'u' . bin2hex(random_bytes(3)) . '_',
+                'schemaCache' => false,
+            ],
+        );
+
+        if ($this->db->getDriverName() === 'sqlite') {
+            $this
+                ->db
+                ->createCommand()
+                ->checkIntegrity(true)
+                ->execute();
+        }
+
+        $this->installSchema();
+    }
+
+    /**
+     * Uses private in-memory storage unless a concurrency test needs a shared, temporary file.
+     */
+    protected function sqliteDsn(): string
+    {
+        return 'sqlite::memory:';
+    }
+
+    /**
+     * Removes only a schema that this test successfully installed.
+     */
+    protected function tearDown(): void
+    {
+        try {
+            if (isset($this->migration)) {
+                $this->removeSchema();
+            }
+        } finally {
+            if (isset($this->db)) {
+                $this->db->close();
+            }
+
+            parent::tearDown();
+        }
+    }
+}
