@@ -537,7 +537,7 @@ final class AccountLoginTest extends DatabaseTestCase
                         'confirmationUrl' => $confirmationDelivery === null
                             ? null
                             : "https://accounts.example.test/$mount/confirm",
-                        'loginAdmission' => new class () implements LoginAdmission {
+                        'loginAdmission' => new class implements LoginAdmission {
                             /**
                              * Keeps this fixture unauthenticated while it checks the form.
                              *

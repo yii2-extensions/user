@@ -90,7 +90,8 @@ abstract class WebTestCase extends DatabaseTestCase implements LoginAdmission
     final protected function expectRoute(#[SensitiveParameter] Response|string $result, string $route): void
     {
         self::assertInstanceOf(
-            Response::class, $result,
+            Response::class,
+            $result,
             'The form must redirect after success.',
         );
         self::assertSame(

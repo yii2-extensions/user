@@ -29,8 +29,7 @@ final readonly class Registration
     public function __construct(
         private Connection $db,
         private Confirmation|null $confirmation = null,
-    ) {
-    }
+    ) {}
 
     /**
      * Validates input, then saves a pending identity and account atomically.

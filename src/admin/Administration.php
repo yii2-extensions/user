@@ -41,9 +41,7 @@ final readonly class Administration
      * @param User $user Current Yii session user with a host-supplied RBAC checker.
      * @param LinkSender|null $reset Optional reset sender configured by the host.
      */
-    public function __construct(private Connection $db, private User $user, private LinkSender|null $reset)
-    {
-    }
+    public function __construct(private Connection $db, private User $user, private LinkSender|null $reset) {}
 
     /**
      * Requires a specific permission for a different account. Only a full administrator may block another account.

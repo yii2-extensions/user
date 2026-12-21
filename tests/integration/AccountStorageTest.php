@@ -207,7 +207,8 @@ final class AccountStorageTest extends DatabaseTestCase
 
             foreach ([$password, $row['password_hash'], $identity['auth_key'], $digest, ...$links] as $secret) {
                 self::assertStringNotContainsString(
-                    $secret, $diagnostics,
+                    $secret,
+                    $diagnostics,
                     'Account diagnostics must redact every credential.',
                 );
             }

@@ -357,7 +357,8 @@ final class AccountLifecycleTest extends DatabaseTestCase
 
             foreach ([$token, $first, $link['digest'], $identity->getAuthKey(), $fresh->getAuthKey(), $password] as $secret) {
                 self::assertStringNotContainsString(
-                    $secret, $diagnostics,
+                    $secret,
+                    $diagnostics,
                     'Recovery diagnostics must omit link and key material.',
                 );
             }
