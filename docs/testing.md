@@ -95,12 +95,14 @@ branches for the other engines run only in the database workflows.
 
 PHP must not serve cached bytecode to the mutant processes. Infection starts each mutant in a new PHP process, so an
 option passed with `-d` to the parent does not reach them. If the CLI enables OPcache with a file cache, disable it
-through an INI file that every PHP process loads. The leading colon keeps the default scan directories.
+through an INI file that every PHP process loads. Keep the file in a private directory, and append that directory to the
+current scan path: an empty first entry stands for the default directories.
 
 ```bash
-mkdir -p /tmp/php-no-opcache
-echo 'opcache.enable_cli=0' > /tmp/php-no-opcache/opcache.ini
-PHP_INI_SCAN_DIR=":/tmp/php-no-opcache" composer mutation
+ini_dir="$(mktemp -d)"
+echo 'opcache.enable_cli=0' > "$ini_dir/opcache.ini"
+PHP_INI_SCAN_DIR="${PHP_INI_SCAN_DIR:-}:$ini_dir" composer mutation
+rm -r "$ini_dir"
 ```
 
 ## Repository quality checks
