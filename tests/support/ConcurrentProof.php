@@ -49,18 +49,30 @@ final class ConcurrentProof
             yii2\extensions\user\tests\support\ConcurrentProof::worker();
             PHP,
         ];
-        $descriptor = [
-            ['pipe', 'r'],
-            ['pipe', 'w'],
-            ['pipe', 'w'],
-        ];
         $workers = [];
+        $files = [];
         $results = [];
         $finished = false;
         $deadline = microtime(true) + self::TIMEOUT;
 
         try {
             for ($i = 0; $i < 2; ++$i) {
+                // Windows cannot poll a pipe from `proc_open()`, so each worker reports through a temporary file.
+                $file = tempnam(sys_get_temp_dir(), 'yii-user-');
+                $output = $file === false ? false : fopen($file, 'r');
+
+                if ($file === false || $output === false) {
+                    throw new RuntimeException(
+                        'The concurrent fixture requires a writable temporary directory.',
+                    );
+                }
+
+                $files[] = [$file, $output];
+                $descriptor = [
+                    ['pipe', 'r'],
+                    ['file', $file, 'w'],
+                    ['pipe', 'w'],
+                ];
                 $process = proc_open($command, $descriptor, $pipes, dirname(__DIR__, 2));
 
                 if (!is_resource($process)) {
@@ -72,6 +84,7 @@ final class ConcurrentProof
                 $workers[] = [
                     $process,
                     $pipes,
+                    $output,
                 ];
                 $options = [
                     'dsn' => $db->dsn,
@@ -85,8 +98,8 @@ final class ConcurrentProof
                 fwrite($pipes[0], json_encode([$options, $input], JSON_THROW_ON_ERROR) . "\n");
             }
 
-            foreach ($workers as [, $pipes]) {
-                if (self::line($pipes[1], $deadline) !== "ready\n") {
+            foreach ($workers as [$process, , $output]) {
+                if (self::line($output, $process, $deadline) !== "ready\n") {
                     throw new RuntimeException(
                         'A test connection could not reach the synchronization point.',
                     );
@@ -97,8 +110,8 @@ final class ConcurrentProof
                 fwrite($pipes[0], "start\n");
             }
 
-            foreach ($workers as [, $pipes]) {
-                $results[] = trim(self::line($pipes[1], $deadline));
+            foreach ($workers as [$process, , $output]) {
+                $results[] = trim(self::line($output, $process, $deadline));
             }
 
             $finished = true;
@@ -114,6 +127,11 @@ final class ConcurrentProof
                 }
 
                 proc_close($process);
+            }
+
+            foreach ($files as [$file, $output]) {
+                fclose($output);
+                unlink($file);
             }
         }
 
@@ -249,31 +267,40 @@ final class ConcurrentProof
     }
 
     /**
-     * Reads one protocol line from a worker. Pipes from `proc_open()` ignore stream timeouts, so the parent enforces
-     * the deadline itself.
+     * Reads one protocol line from a worker's output file. Neither stream timeouts nor `stream_select()` work on
+     * `proc_open()` pipes on every platform, so the parent polls the file against its own deadline.
      *
-     * @param resource $pipe Worker's standard output.
+     * @param resource $output Read handle on the file that receives the worker's standard output.
+     * @param resource $process Worker process that writes the file.
      * @param float $deadline Unix time at which the parent stops waiting.
      *
      * @throws RuntimeException if the worker neither writes nor exits before the deadline.
      *
-     * @return string Line including its terminator, or an empty string once the worker closed its output.
+     * @return string Line including its terminator, or the unterminated remainder once the worker exited.
      */
-    private static function line($pipe, float $deadline): string
+    private static function line($output, $process, float $deadline): string
     {
-        $remaining = $deadline - microtime(true);
-        $read = [$pipe];
-        $write = $except = null;
+        $line = '';
 
-        if (
-            $remaining <= 0
-            || stream_select($read, $write, $except, (int) $remaining, (int) (fmod($remaining, 1) * 1_000_000)) !== 1
-        ) {
-            throw new RuntimeException(
-                'A test connection stalled before reporting its outcome.',
-            );
+        while (true) {
+            $running = proc_get_status($process)['running'];
+
+            // Seeking to the current offset clears the end-of-file state left by the previous read.
+            fseek($output, 0, SEEK_CUR);
+
+            $line .= (string) fgets($output);
+
+            if (str_ends_with($line, "\n") || !$running) {
+                return $line;
+            }
+
+            if (microtime(true) >= $deadline) {
+                throw new RuntimeException(
+                    'A test connection stalled before reporting its outcome.',
+                );
+            }
+
+            usleep(1000);
         }
-
-        return (string) fgets($pipe);
     }
 }
