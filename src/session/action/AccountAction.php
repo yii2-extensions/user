@@ -35,6 +35,7 @@ abstract class AccountAction extends Action
      * @return Response|string Rendered page, or a response such as a redirect.
      */
     abstract public function run(): Response|string;
+
     /**
      * Resolves the module that owns the account route through the hosting controller.
      *

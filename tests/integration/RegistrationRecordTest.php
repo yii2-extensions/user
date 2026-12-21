@@ -87,6 +87,7 @@ final class RegistrationRecordTest extends DatabaseTestCase
             'The scoped connection must follow the restored prefix.',
         );
     }
+
     public function testReleaseTheSharedPdoWhenTheHostCloses(): void
     {
         $host = new Connection(['dsn' => 'sqlite::memory:']);

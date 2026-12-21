@@ -25,6 +25,7 @@ final class LinkSenderTest extends TestCase
             'A token of 32 bytes in lowercase hex must be accepted.',
         );
     }
+
     #[TestWith(['https://accounts.example.test/reset', 'https://accounts.example.test/reset?token='])]
     #[TestWith(['https://accounts.example.test/index.php?r=reset', 'https://accounts.example.test/index.php?r=reset&token='])]
     #[TestWith(['https://accounts.example.test/reset?tokens=1&mytoken=2', 'https://accounts.example.test/reset?tokens=1&mytoken=2&token='])]
