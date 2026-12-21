@@ -99,11 +99,16 @@ through an INI file that every PHP process loads. Keep the file in a private dir
 current scan path: an empty first entry stands for the default directories.
 
 ```bash
-ini_dir="$(mktemp -d)"
-echo 'opcache.enable_cli=0' > "$ini_dir/opcache.ini"
-PHP_INI_SCAN_DIR="${PHP_INI_SCAN_DIR:-}:$ini_dir" composer mutation
-rm -r "$ini_dir"
+(
+    ini_dir="$(mktemp -d)"
+    trap 'rm -r "$ini_dir"' EXIT
+    echo 'opcache.enable_cli=0' > "$ini_dir/opcache.ini"
+    PHP_INI_SCAN_DIR="${PHP_INI_SCAN_DIR:-}:$ini_dir" composer mutation
+)
 ```
+
+The subshell returns the exit status of the mutation run, and its trap removes the directory whether the run passes or
+fails.
 
 ## Repository quality checks
 
