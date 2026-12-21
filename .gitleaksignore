@@ -1,0 +1,2 @@
+# Synthetic 32-byte test key removed in a later commit; the finding stays in the branch history.
+3393f19dd44e0c15e6d733e417091a2d3a4b863b:tests/integration/AuthenticatorTest.php:generic-api-key:19

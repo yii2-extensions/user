@@ -153,7 +153,26 @@ final class NotServiceAccount extends Rule
 }
 ```
 
-Attach it to `accounts.block`, `accounts.unblock` and `accounts.reset` with `$permission->ruleName`.
+Register the rule with the authorization manager, then store it on each permission. Setting `ruleName` on the object
+alone changes nothing: the manager persists it only through `update()`.
+
+```php
+$auth = \Yii::$app->getAuthManager();
+$rule = new NotServiceAccount();
+
+$auth->add($rule);
+
+foreach (['accounts.block', 'accounts.unblock', 'accounts.reset'] as $name) {
+    $permission = $auth->getPermission($name);
+
+    if ($permission === null) {
+        throw new \RuntimeException("Install the '{$name}' permission before attaching its rule.");
+    }
+
+    $permission->ruleName = $rule->name;
+    $auth->update($name, $permission);
+}
+```
 
 ## Provision and rotate the authenticator key
 
@@ -191,8 +210,8 @@ cannot contain a colon or a percent sign.
 
 ## Replace the packaged forms
 
-Point a form at an application view. Each view receives `$title`, `$actionUrl` and the variables documented in the
-packaged template of the same name under `src/session/views/`.
+Point a form at an application view. The variables differ per form: each packaged template under `src/session/views/`
+lists, at its top, exactly what the replacement of the same name receives.
 
 ```php
 return [

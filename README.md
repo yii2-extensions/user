@@ -92,6 +92,7 @@ final class StaffNeedsSecondFactor implements LoginAdmission
 {
     public function decide(AccountIdentity $identity): LoginDecision
     {
+        // Needs the application's authManager component; it is configured below.
         $staff = Yii::$app
             ->getAuthManager()
             ->checkAccess($identity->getId(), 'accounts.view');
@@ -111,6 +112,8 @@ use yii2\extensions\user\factor\Authenticator;
 use yii2\extensions\user\link\LinkSender;
 use yii2\extensions\user\session\AccountIdentity;
 
+// These paths assume pretty URLs, enabled below. Without them, point each link at the query route instead,
+// for example 'https://accounts.example.com/index.php?r=account%2Fconfirm'.
 $site = 'https://accounts.example.com/account';
 
 return [
@@ -139,6 +142,14 @@ return [
         ],
     ],
     'components' => [
+        // StaffNeedsSecondFactor and the staff directory read permissions from it on every sign-in.
+        'authManager' => [
+            'class' => \yii\rbac\DbManager::class,
+        ],
+        'urlManager' => [
+            'enablePrettyUrl' => true,
+            'showScriptName' => false,
+        ],
         'user' => [
             'identityClass' => AccountIdentity::class,
             'enableAutoLogin' => false,

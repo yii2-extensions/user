@@ -16,7 +16,12 @@ use yii2\extensions\user\tests\support\FactorClock;
 #[Group(YII_USER_TEST_DRIVER)]
 final class AuthenticatorTest extends TestCase
 {
-    private const string KEY = '0123456789abcdef0123456789abcdef';
+    /**
+     * Synthetic 32-byte keys. Repeated letters keep secret scanners from reading them as credentials.
+     */
+    private const string KEY = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
+
+    private const string OTHER_KEY = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
 
     private const string SEED = 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ';
 
@@ -107,14 +112,14 @@ final class AuthenticatorTest extends TestCase
             );
         }
 
-        $other = new Authenticator('Example', 'active', ['active' => strrev(self::KEY)], $clock);
+        $other = new Authenticator('Example', 'active', ['active' => self::OTHER_KEY], $clock);
 
         self::assertNull(
             $other->open('purpose:1', $sealed),
             'A different key under the same identifier must not open the envelope.',
         );
 
-        $rotated = new Authenticator('Example', 'next', ['next' => strrev(self::KEY), 'active' => self::KEY], $clock);
+        $rotated = new Authenticator('Example', 'next', ['next' => self::OTHER_KEY, 'active' => self::KEY], $clock);
 
         self::assertSame(
             'secret',

@@ -38,6 +38,7 @@
 /.gitattributes                 export-ignore
 /.github                        export-ignore
 /.gitignore                     export-ignore
+/.gitleaksignore                export-ignore
 /.nvmrc                         export-ignore
 /.phpunit.cache                 export-ignore
 /.styleci.yml                   export-ignore
