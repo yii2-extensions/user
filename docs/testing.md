@@ -100,7 +100,7 @@ current scan path: an empty first entry stands for the default directories.
 
 ```bash
 (
-    ini_dir="$(mktemp -d)"
+    ini_dir="$(mktemp -d)" || exit 1
     trap 'rm -r "$ini_dir"' EXIT
     echo 'opcache.enable_cli=0' > "$ini_dir/opcache.ini"
     PHP_INI_SCAN_DIR="${PHP_INI_SCAN_DIR:-}:$ini_dir" composer mutation
