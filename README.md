@@ -158,6 +158,12 @@ return [
 ];
 ```
 
+`DbManager` keeps roles and permissions in its own tables. Create them once, next to the account tables:
+
+```bash
+php yii migrate --migrationPath=@yii/rbac/migrations
+```
+
 What that configuration does, route by route:
 
 | Route              | What happens                                                                                                                                                     |

@@ -93,11 +93,14 @@ Infection runs the `sqlite` group, so it needs no database service. CI enforces 
 every mutant in code that SQLite executes must be detected, and the overall score has a floor of 98% because the
 branches for the other engines run only in the database workflows.
 
-PHP must not serve cached bytecode to the mutant processes. If the CLI enables OPcache with a file cache, disable it for
-the run.
+PHP must not serve cached bytecode to the mutant processes. Infection starts each mutant in a new PHP process, so an
+option passed with `-d` to the parent does not reach them. If the CLI enables OPcache with a file cache, disable it
+through an INI file that every PHP process loads. The leading colon keeps the default scan directories.
 
 ```bash
-php -d opcache.enable_cli=0 -d memory_limit=-1 vendor/bin/infection
+mkdir -p /tmp/php-no-opcache
+echo 'opcache.enable_cli=0' > /tmp/php-no-opcache/opcache.ini
+PHP_INI_SCAN_DIR=":/tmp/php-no-opcache" composer mutation
 ```
 
 ## Repository quality checks
