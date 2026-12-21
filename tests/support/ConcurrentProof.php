@@ -24,6 +24,11 @@ use function count;
 final class ConcurrentProof
 {
     /**
+     * Seconds the parent process waits for both workers before it stops them.
+     */
+    private const int TIMEOUT = 90;
+
+    /**
      * Sends fixture data over private pipes and returns only the two decisions.
      *
      * @param Connection $db Test database with an isolated prefix.
@@ -51,6 +56,8 @@ final class ConcurrentProof
         ];
         $workers = [];
         $results = [];
+        $finished = false;
+        $deadline = microtime(true) + self::TIMEOUT;
 
         try {
             for ($i = 0; $i < 2; ++$i) {
@@ -76,11 +83,10 @@ final class ConcurrentProof
                 }
 
                 fwrite($pipes[0], json_encode([$options, $input], JSON_THROW_ON_ERROR) . "\n");
-                stream_set_timeout($pipes[1], 90);
             }
 
             foreach ($workers as [, $pipes]) {
-                if (fgets($pipes[1]) !== "ready\n") {
+                if (self::line($pipes[1], $deadline) !== "ready\n") {
                     throw new RuntimeException(
                         'A test connection could not reach the synchronization point.',
                     );
@@ -92,12 +98,19 @@ final class ConcurrentProof
             }
 
             foreach ($workers as [, $pipes]) {
-                $results[] = trim((string) fgets($pipes[1]));
+                $results[] = trim(self::line($pipes[1], $deadline));
             }
+
+            $finished = true;
         } finally {
             foreach ($workers as [$process, $pipes]) {
                 foreach ($pipes as $pipe) {
                     fclose($pipe);
+                }
+
+                // Reaping waits for the worker to exit, so stop one that never reported its outcome.
+                if (!$finished && proc_get_status($process)['running']) {
+                    proc_terminate($process, 9);
                 }
 
                 proc_close($process);
@@ -233,5 +246,34 @@ final class ConcurrentProof
         }
 
         return count($mail->messages) === 1;
+    }
+
+    /**
+     * Reads one protocol line from a worker. Pipes from `proc_open()` ignore stream timeouts, so the parent enforces
+     * the deadline itself.
+     *
+     * @param resource $pipe Worker's standard output.
+     * @param float $deadline Unix time at which the parent stops waiting.
+     *
+     * @throws RuntimeException if the worker neither writes nor exits before the deadline.
+     *
+     * @return string Line including its terminator, or an empty string once the worker closed its output.
+     */
+    private static function line($pipe, float $deadline): string
+    {
+        $remaining = $deadline - microtime(true);
+        $read = [$pipe];
+        $write = $except = null;
+
+        if (
+            $remaining <= 0
+            || stream_select($read, $write, $except, (int) $remaining, (int) (fmod($remaining, 1) * 1_000_000)) !== 1
+        ) {
+            throw new RuntimeException(
+                'A test connection stalled before reporting its outcome.',
+            );
+        }
+
+        return (string) fgets($pipe);
     }
 }

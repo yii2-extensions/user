@@ -250,6 +250,41 @@ final class RegistrationTest extends DatabaseTestCase
         }
     }
 
+    public function testThrowRuntimeExceptionWhenEmailUniqueIndexIsConditional(): void
+    {
+        if (!in_array($this->db->getDriverName(), ['sqlite', 'pgsql', 'sqlsrv'], true)) {
+            self::markTestSkipped('The selected engine has no conditional unique indexes.');
+        }
+
+        $this
+            ->db
+            ->createCommand()
+            ->dropIndex('{{%uq_account_mail}}', '{{%account}}')
+            ->execute();
+        $this
+            ->db
+            ->createCommand(
+                <<<SQL
+                CREATE UNIQUE INDEX {{%uq_account_mail}} ON {{%account}} ([[email]]) WHERE [[confirmed_at]] > 0
+                SQL,
+            )
+            ->execute();
+
+        RegistrationCommand::connectionFor($this->db)->getSchema()->refresh();
+
+        try {
+            $this->expectException(RuntimeException::class);
+
+            (new Registration($this->db))->accept(
+                'test_person',
+                'person@example.test',
+                'synthetic registration phrase',
+            );
+        } finally {
+            $this->assertRowCounts(0);
+        }
+    }
+
     /**
      * Checks that identity and account rows commit or roll back together.
      *

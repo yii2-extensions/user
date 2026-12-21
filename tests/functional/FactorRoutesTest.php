@@ -82,6 +82,16 @@ final class FactorRoutesTest extends WebTestCase
         self::assertFalse(AccountFactors::enrolled($this->db, $user->getIdentity()), 'The owner must see the new state.');
     }
 
+    public function testOfferContinuationOnlyWhileTheSetupTicketIsCurrent(): void
+    {
+        $this->expectRoute($this->dispatch('setup', ['operation' => 'begin', 'password' => self::PASSWORD]), 'setup');
+        self::assertStringContainsString('Continue setup', $this->dispatch('security'), 'A current ticket can continue.');
+        $this->clock->timestamp += AccountFactors::LIFETIME;
+        $overview = $this->dispatch('security');
+        self::assertStringNotContainsString('Continue setup', $overview, 'An expired ticket cannot continue.');
+        self::assertStringContainsString('Set up an authenticator', $overview, 'The owner must be able to start again.');
+    }
+
     public function testOfferReplacementOnlyToTheRecoverySession(): void
     {
         [, $code] = $this->enroll();

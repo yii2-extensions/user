@@ -208,6 +208,66 @@ final class AccountRoutesTest extends WebTestCase
         $this->dispatch('security');
     }
 
+    public function testKeepSubmittedProfileFieldsAfterARejectedUpdate(): void
+    {
+        $this
+            ->app
+            ->getUser()
+            ->switchIdentity($this->member());
+
+        $this->expectRoute(
+            $this->dispatch('profile', ['profile' => ['first_name' => 'Sam', 'location' => 'Madrid']]),
+            'profile',
+        );
+
+        $markup = $this->dispatch(
+            'profile',
+            ['profile' => ['bio' => 'Draft biography', 'timezone' => 'Nowhere/Invalid', 'id' => '9', 'location' => ['x']]],
+        );
+
+        self::assertIsString(
+            $markup,
+            'A rejected update must render the form again.',
+        );
+        self::assertSame(
+            422,
+            $this->app->getResponse()->getStatusCode(),
+            'A rejected update must report a validation failure.',
+        );
+
+        $page = self::document($markup);
+
+        self::assertSame(
+            'Draft biography',
+            $page->evaluate('string(//textarea[@name="profile[bio]"])'),
+            'The unsaved biography must stay in the form.',
+        );
+        self::assertSame(
+            'Nowhere/Invalid',
+            $page->evaluate('string(//input[@name="profile[timezone]"]/@value)'),
+            'The rejected time zone must stay available for correction.',
+        );
+        self::assertSame(
+            'Sam',
+            $page->evaluate('string(//input[@name="profile[first_name]"]/@value)'),
+            'An omitted field must show its saved value.',
+        );
+        self::assertSame(
+            'Madrid',
+            $page->evaluate('string(//input[@name="profile[location]"]/@value)'),
+            'A non-text submission must fall back to the saved value.',
+        );
+        self::assertSame(
+            0.0,
+            $page->evaluate('count(//*[@name="profile[id]"])'),
+            'A field outside the allowlist must not be rendered.',
+        );
+        self::assertNull(
+            $this->rows('profile')->select('bio')->scalar($this->db),
+            'A rejected update must not be saved.',
+        );
+    }
+
     public function testRenderHostViewAndLayoutOverrides(): void
     {
         $directory = sys_get_temp_dir() . '/user-host-views-' . bin2hex(random_bytes(12));

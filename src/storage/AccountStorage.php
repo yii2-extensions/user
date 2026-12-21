@@ -212,9 +212,12 @@ final readonly class AccountStorage
         $params = [
             ':index' => $index,
             ':table' => $owner->name,
-            ':schema' => $owner->schemaName ?? $this->db->getSchema()->defaultSchema,
+            ':schema' => $owner->schemaName,
         ];
 
-        return $this->db->createCommand($sql, $params)->queryScalar() !== false;
+        return $this
+            ->db
+            ->createCommand($sql, $params)
+            ->queryScalar() !== false;
     }
 }
