@@ -34,7 +34,9 @@ final readonly class AccountLinks
      *
      * @param Connection $db Current application's account writer.
      */
-    public function __construct(private Connection $db) {}
+    public function __construct(private Connection $db)
+    {
+    }
 
     /**
      * Applies a verified mailbox change for its signed-in owner and revokes existing sessions.

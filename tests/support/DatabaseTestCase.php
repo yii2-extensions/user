@@ -23,7 +23,7 @@ abstract class DatabaseTestCase extends TestCase
     /**
      * Selects the configured service, or SQLite when no DSN is set. SQLite-only cases override it.
      *
-     * @return array{dsn: string}&array<string, mixed> Connection options without the table prefix.
+     * @return array<string, mixed>&array{dsn: string} Connection options without the table prefix.
      */
     protected function connection(): array
     {

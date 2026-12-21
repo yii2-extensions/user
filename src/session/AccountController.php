@@ -38,6 +38,7 @@ use yii2\extensions\user\session\action\{
  * {@see VerbFilter} restricts each action to its HTTP methods.
  *
  * @template T of AccountsModule = AccountsModule
+ *
  * @extends Controller<T>
  */
 final class AccountController extends Controller

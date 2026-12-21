@@ -21,7 +21,6 @@ abstract class FormAction extends AccountAction
         return $this->redirectTo($this->id);
     }
 
-
     /**
      * Reads the clean receipt once after redirection.
      */

@@ -80,8 +80,8 @@ final class AccountRoutesTest extends WebTestCase
 
         $markup = $this->dispatch('verify-email', query: $link);
 
-        self::assertTrue(
-            str_contains($markup, '/people/verify-email'),
+        self::assertStringContainsString(
+            '/people/verify-email', $markup,
             'The verification form must use its local route.',
         );
         self::assertFalse(
@@ -336,8 +336,8 @@ final class AccountRoutesTest extends WebTestCase
 
         $markup = $this->dispatch('reset', query: $link);
 
-        self::assertTrue(
-            str_contains($markup, 'new-password'),
+        self::assertStringContainsString(
+            'new-password', $markup,
             'The reset form must accept a new password.',
         );
         self::assertTrue(

@@ -10,6 +10,7 @@ use yii\helpers\FileHelper;
 use yii\web\{Application, Request, Response};
 use yii2\extensions\user\AccountsModule;
 use yii2\extensions\user\session\{AccountIdentity, LoginAdmission, LoginDecision};
+
 use function defined;
 
 /**
@@ -88,8 +89,8 @@ abstract class WebTestCase extends DatabaseTestCase implements LoginAdmission
      */
     final protected function expectRoute(#[SensitiveParameter] Response|string $result, string $route): void
     {
-        self::assertTrue(
-            $result instanceof Response,
+        self::assertInstanceOf(
+            Response::class, $result,
             'The form must redirect after success.',
         );
         self::assertSame(

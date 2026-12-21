@@ -19,6 +19,7 @@ use yii2\extensions\user\session\{AccountController, AccountIdentity, LoginAdmis
 use yii2\extensions\user\session\action\LoginAction;
 use yii2\extensions\user\session\assets\AccountAsset;
 use yii2\extensions\user\tests\support\DatabaseTestCase;
+
 use function defined;
 
 /**
@@ -536,7 +537,7 @@ final class AccountLoginTest extends DatabaseTestCase
                         'confirmationUrl' => $confirmationDelivery === null
                             ? null
                             : "https://accounts.example.test/$mount/confirm",
-                        'loginAdmission' => new class implements LoginAdmission {
+                        'loginAdmission' => new class () implements LoginAdmission {
                             /**
                              * Keeps this fixture unauthenticated while it checks the form.
                              *

@@ -72,6 +72,7 @@ final class AccountStorageTest extends DatabaseTestCase
             'Table metadata must not be loaded again.',
         );
     }
+
     public function testConstraintsAndRegistrationLifecycle(): void
     {
         $links = [];
@@ -83,17 +84,17 @@ final class AccountStorageTest extends DatabaseTestCase
             ->willReturnCallback(
                 function (string $email, #[SensitiveParameter] string $url) use (
                     &$links,
-            ): void {
-                self::assertFalse(
-                    $this->db->getMasterPdo()->inTransaction(),
-                    'Delivery must follow the commit.',
-                );
+                ): void {
+                    self::assertFalse(
+                        $this->db->getMasterPdo()->inTransaction(),
+                        'Delivery must follow the commit.',
+                    );
 
-                parse_str((string) parse_url($url, PHP_URL_QUERY), $params);
+                    parse_str((string) parse_url($url, PHP_URL_QUERY), $params);
 
-                $links[] = $params['token'];
-            }
-        );
+                    $links[] = $params['token'];
+                }
+            );
 
         $confirmation = new Confirmation($this->db, $delivery, 'https://accounts.example.test/confirm');
         $registration = new Registration($this->db, $confirmation);
@@ -205,8 +206,8 @@ final class AccountStorageTest extends DatabaseTestCase
             );
 
             foreach ([$password, $row['password_hash'], $identity['auth_key'], $digest, ...$links] as $secret) {
-                self::assertFalse(
-                    str_contains($diagnostics, $secret),
+                self::assertStringNotContainsString(
+                    $secret, $diagnostics,
                     'Account diagnostics must redact every credential.',
                 );
             }
@@ -655,7 +656,8 @@ final class AccountStorageTest extends DatabaseTestCase
         $second = RegistrationCommand::connectionFor($host);
 
         self::assertSame(
-            $host->getMasterPdo(), $second->pdo,
+            $host->getMasterPdo(),
+            $second->pdo,
             'The rebuilt connection must share the new PDO.',
         );
         self::assertSame(

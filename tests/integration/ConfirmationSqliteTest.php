@@ -292,8 +292,8 @@ final class ConfirmationSqliteTest extends ConfirmationTestCase
             );
 
             foreach ([$token, hash('sha256', "account-confirmation\0{$token}")] as $secret) {
-                self::assertFalse(
-                    str_contains($diagnostics, $secret),
+                self::assertStringNotContainsString(
+                    $secret, $diagnostics,
                     'A failed consumption must keep its token and digest out of SQL diagnostics and exceptions.',
                 );
             }

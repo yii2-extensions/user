@@ -147,8 +147,8 @@ final class ConfirmationTest extends ConfirmationTestCase
             $diagnostics = print_r($logger->messages, true);
 
             foreach ([$token, $row['digest']] as $secret) {
-                self::assertFalse(
-                    str_contains($diagnostics, $secret),
+                self::assertStringNotContainsString(
+                    $secret, $diagnostics,
                     'The bearer token and its digest must stay out of database logs and profiles.',
                 );
             }
@@ -503,8 +503,8 @@ final class ConfirmationTest extends ConfirmationTestCase
                 $this->deliveries,
                 'The host adapter must have been called.',
             );
-            self::assertFalse(
-                str_contains(print_r($logger->messages, true), $this->token()),
+            self::assertStringNotContainsString(
+                $this->token(), print_r($logger->messages, true),
                 'Transport diagnostics must not disclose a confirmation link from the exception.',
             );
 

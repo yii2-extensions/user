@@ -44,6 +44,7 @@ final class AccountFactorsTest extends DatabaseTestCase
         self::assertTrue(Attempt::take($this->db, 'fixture', 1), 'The expired window must be replaced.');
         self::assertSame(0, Attempt::purge($this->db), 'Cleanup must preserve a fresh counter.');
     }
+
     public function testEnrollmentRequiresFreshOwnerBoundProof(): void
     {
         $clock = new FactorClock();
@@ -58,8 +59,8 @@ final class AccountFactorsTest extends DatabaseTestCase
         self::assertNull($service->provisioning($other, $pending), 'Another owner must not see the setup key.');
         $setup = $service->provisioning($owner, $pending);
         self::assertNotNull($setup, 'The setup key must be available to its owner.');
-        self::assertTrue(str_starts_with($setup['image'], 'data:image/svg+xml;base64,'), 'The QR must be generated locally.');
-        self::assertFalse(str_contains($pending, $setup['secret']), 'Pending enrollment must be encrypted.');
+        self::assertStringStartsWith('data:image/svg+xml;base64,', $setup['image'], 'The QR must be generated locally.');
+        self::assertStringNotContainsString($setup['secret'], $pending, 'Pending enrollment must be encrypted.');
         self::assertFalse($service->activate($owner, $pending, 'invalid'), 'A malformed proof cannot enable the device.');
         self::assertFalse(AccountFactors::enrolled($this->db, $owner), 'Pending setup must not change sign-in.');
         $clock->timestamp += AccountFactors::LIFETIME;
@@ -96,7 +97,7 @@ final class AccountFactorsTest extends DatabaseTestCase
             self::assertCount(8, $stored, 'All recovery code digests must be saved in one transaction.');
             self::assertSame([], array_intersect($activation['codes'], $stored), 'The database must store only digests.');
             $sealed = $this->rows('account')->select('factor_secret')->scalar($this->db);
-            self::assertFalse(str_contains($sealed, $secret), 'The stored seed must be encrypted.');
+            self::assertStringNotContainsString($secret, $sealed, 'The stored seed must be encrypted.');
             self::assertNull($device->open('factor:unrelated', $sealed), 'Ciphertext must be bound to the account.');
             self::assertFalse($service->verify($fresh, $proof), 'The initial code must be marked as consumed.');
 
@@ -112,14 +113,14 @@ final class AccountFactorsTest extends DatabaseTestCase
             $rotated = new AccountFactors($this->db, $next);
             self::assertIsArray($rotated->verify($fresh, $newCode), 'A retained key must allow rotation on next proof.');
             $rewrapped = $this->rows('account')->select('factor_secret')->scalar($this->db);
-            self::assertTrue(str_starts_with($rewrapped, 'v1:next:'), 'Successful proof must rewrap under the active key.');
+            self::assertStringStartsWith('v1:next:', $rewrapped, 'Successful proof must rewrap under the active key.');
             self::assertFalse($rotated->verify($fresh, $newCode), 'A second use of a time slot must fail.');
 
             $diagnostics = print_r($log->messages, true);
-            self::assertTrue(str_contains($diagnostics, 'factor_secret'), 'The check must observe a real SQL statement.');
+            self::assertStringContainsString('factor_secret', $diagnostics, 'The check must observe a real SQL statement.');
 
             foreach ([$secret, $pending, $sealed, $rewrapped, $owner->getAuthKey(), $fresh->getAuthKey(), ...$stored, ...$activation['codes']] as $value) {
-                self::assertFalse(str_contains($diagnostics, $value), 'Logs and profiling must exclude credential values.');
+                self::assertStringNotContainsString($value, $diagnostics, 'Logs and profiling must exclude credential values.');
             }
         } finally {
             Yii::setLogger($previous);
@@ -182,7 +183,7 @@ final class AccountFactorsTest extends DatabaseTestCase
             $service->activate($owner, $pending, $clock->code($secret));
             self::fail('An audit veto must abort enrollment.');
         } catch (RuntimeException $failure) {
-            self::assertFalse(str_contains((string) $failure, $secret), 'A storage failure must hide the setup seed.');
+            self::assertStringNotContainsString($secret, (string) $failure, 'A storage failure must hide the setup seed.');
         } finally {
             Event::off(AccountEvent::class, AccountEvent::EVENT_BEFORE_INSERT, $veto);
         }

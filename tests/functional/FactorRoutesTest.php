@@ -32,14 +32,14 @@ final class FactorRoutesTest extends WebTestCase
         self::assertStringContainsString('current-password', $this->dispatch('setup'), 'Setup must start with a password.');
         $this->expectRoute($this->dispatch('setup', ['operation' => 'begin', 'password' => self::PASSWORD]), 'setup');
         $form = $this->dispatch('setup');
-        self::assertTrue(str_contains($form, 'data:image/svg+xml;base64,'), 'The QR image must use an inline data URL.');
+        self::assertStringContainsString('data:image/svg+xml;base64,', $form, 'The QR image must use an inline data URL.');
         self::assertSame(1, preg_match('/<code[^>]*>([A-Z2-7]{32})<\/code>/', $form, $key), 'The manual key is required.');
         $secret = $key[1];
-        self::assertFalse(str_contains(serialize($_SESSION), $secret), 'The session must not hold the plaintext seed.');
+        self::assertStringNotContainsString($secret, serialize($_SESSION), 'The session must not hold the plaintext seed.');
         $initial = $this->clock->code($secret);
         $result = $this->dispatch('setup', ['operation' => 'verify', 'code' => $initial]);
         self::assertSame(8, substr_count($result, '<li><code>'), 'The first receipt must show eight recovery codes.');
-        self::assertFalse(str_contains($this->dispatch('security'), $secret), 'Setup must close after activation.');
+        self::assertStringNotContainsString($secret, $this->dispatch('security'), 'Setup must close after activation.');
         self::assertSame('no-store', $this->app->getResponse()->getHeaders()->get('Cache-Control'), 'Do not cache account pages.');
         $user->logout(false);
         $events = 0;
@@ -92,9 +92,9 @@ final class FactorRoutesTest extends WebTestCase
         $this->expectRoute($this->dispatch('challenge', ['code' => $code, 'mode' => 'recovery']), 'security');
         $overview = $this->dispatch('security');
         self::assertStringContainsString('Replace your authenticator', $overview, 'Recovery must explain the next step.');
-        self::assertFalse(str_contains(serialize($_SESSION), $code), 'Recovery codes must stay outside session storage.');
+        self::assertStringNotContainsString($code, serialize($_SESSION), 'Recovery codes must stay outside session storage.');
         $this->expectRoute($this->dispatch('setup', ['operation' => 'begin', 'password' => self::PASSWORD]), 'setup');
-        self::assertTrue(str_contains($this->dispatch('setup'), 'Setup key'), 'Replacement must require a new device.');
+        self::assertStringContainsString('Setup key', $this->dispatch('setup'), 'Replacement must require a new device.');
         $this->expectRoute($this->dispatch('setup', ['operation' => 'cancel']), 'security');
         self::assertTrue(AccountFactors::enrolled($this->db, $this->app->getUser()->getIdentity()), 'The old factor must survive cancellation.');
     }
