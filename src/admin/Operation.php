@@ -1,0 +1,52 @@
+<?php
+
+declare(strict_types=1);
+
+namespace yii2\extensions\user\admin;
+
+/**
+ * Lists the only staff changes accepted by the account module and their corresponding Yii RBAC permissions.
+ */
+enum Operation: string
+{
+    /**
+     * Suspends an account and revokes its live sessions and links.
+     */
+    case BLOCK = 'accounts.block';
+
+    /**
+     * Issues a reset link to the stored address of an active account.
+     */
+    case RESET = 'accounts.reset';
+
+    /**
+     * Restores access without changing the account's confirmation or factor requirements.
+     */
+    case UNBLOCK = 'accounts.unblock';
+
+    /**
+     * Checks whether the requested transition is possible for a public directory entry.
+     *
+     * @param array{confirmed_at: int|string, blocked_at: int|string} $row Account state under consideration.
+     */
+    public function applies(array $row): bool
+    {
+        return match ($this) {
+            self::BLOCK => (int) $row['blocked_at'] === 0,
+            self::UNBLOCK => (int) $row['blocked_at'] > 0,
+            self::RESET => (int) $row['blocked_at'] === 0 && (int) $row['confirmed_at'] > 0,
+        };
+    }
+
+    /**
+     * Returns the account action ID for this operation.
+     */
+    public function route(): string
+    {
+        return match ($this) {
+            self::BLOCK => 'admin-block',
+            self::RESET => 'admin-reset',
+            self::UNBLOCK => 'admin-unblock',
+        };
+    }
+}

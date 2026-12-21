@@ -1,47 +1,80 @@
+<!-- markdownlint-disable MD041 -->
+
 <p align="center">
     <a href="https://github.com/yii2-extensions/user" target="_blank">
         <img src="https://www.yiiframework.com/image/yii_logo_light.svg" height="100" alt="Yii logo">
     </a>
 </p>
 <h1 align="center">User</h1>
-<p align="center"><strong>Account sessions for Yii 22.0</strong><br>
-Sign users in and out with standalone actions. No controller map required.</p>
+<p align="center"><strong>Account management for Yii 2.0 and Yii 22.0</strong><br>
+ActiveRecord-based registration, sign-in, recovery and account security.</p>
 
 <p align="center">
     <a href="https://github.com/yii2-extensions/user/actions/workflows/build.yml" target="_blank">
-        <img src="https://img.shields.io/github/actions/workflow/status/yii2-extensions/user/build.yml?style=for-the-badge&label=Build&logo=github" alt="Build">
+        <img src="https://img.shields.io/github/actions/workflow/status/yii2-extensions/user/build.yml?style=for-the-badge&label=PHPUnit&logo=github" alt="PHPUnit">
     </a>
     <a href="https://github.com/yii2-extensions/user/actions/workflows/static.yml" target="_blank">
         <img src="https://img.shields.io/github/actions/workflow/status/yii2-extensions/user/static.yml?style=for-the-badge&label=PHPStan&logo=github" alt="PHPStan">
     </a>
 </p>
 
-> **Development preview.** This checkout targets the Yii 22.0 development branch. It is not a stable release or a
-> drop-in upgrade for the legacy package.
+> **Development preview.** This checkout supports Yii 2.0.56 or a later 2.0 patch and the Yii 22.0 development branch.
+> Use a new database prefix and test the account flows before switching an existing application.
 
-## What works now
+## Getting started
 
-- **Native Yii sessions.** A successful login rotates the session cookie. Logout requires a CSRF-validated POST.
-- **An explicit login policy.** If the policy requires a second factor, password verification leaves the user a guest.
-- **Pending registration.** A host can opt in to the guest-only registration preview on a new SQLite database.
-- **Isolated sessions in a worker.** In a local RoadRunner test, A signed out while B stayed signed in on the same
-  worker.
+Mount one Yii module to register accounts, verify email addresses, sign in and recover access. The host application
+controls admission, mail delivery and staff permissions. The packaged forms work without JavaScript.
+
+Use 64-bit PHP 8.3 or later with Argon2id, Filter, PDO, Sodium, XMLWriter and the PDO driver for your database. PHP 8.6
+is experimental while HTML Purifier declares support only through PHP 8.5. For an existing account database, start with
+[Importing existing accounts](#importing-existing-accounts).
+
+### Install the development checkout
+
+Place this checkout at `../user` relative to your Yii 2.0.56+ or Yii 22.0 application. Allow the `yiisoft/yii2-composer`
+plugin in the host and run these commands from the application directory.
+
+```shell
+composer config repositories.accounts '{"type":"path","url":"../user","options":{"symlink":false,"versions":{"yii2-extensions/user":"dev-local"}}}'
+composer require 'yii2-extensions/user:dev-local' --with-all-dependencies
+```
+
+Yii 2.0 uses Bower asset packages, and Composer reads repositories only from the application's own `composer.json`. If
+the application does not already configure a source for them, run
+`composer config repositories.asset-packagist composer https://asset-packagist.org` first. To use the Yii 22.0
+development branch, add `'yiisoft/yii2:^22.0@dev'` to the `composer require` command.
+
+For an isolated PHP 8.6 trial, append `--ignore-platform-req=php+` to `composer require`. This skips the upper PHP
+bounds of all dependencies for that command. Keep the normal platform checks for PHP 8.3–8.5.
+
+Choose a new database prefix. On SQLite, enable foreign keys on every connection. Configure `migrate-accounts` as a
+dedicated Yii `MigrateController` using the namespace and alias in `docs/installation.md`. Run
+`php yii migrate-accounts/up` in the host application. The migration creates eight account tables.
+
+[Mount the module](#mount-the-module), then [configure registration and delivery](#registration-and-email-confirmation)
+if you want to accept new accounts.
 
 ## Mount the module
 
-Add this configuration to an existing Yii 22.0 development app with the preview source autoloaded. The app supplies a
-database, standard Yii CSRF validation, and a policy implementing `LoginAdmission`.
+Merge these entries into your web configuration. The app supplies the database and standard Yii CSRF validation. This
+example admits active accounts after password verification. An enrolled authenticator still requires a second proof.
+Replace the example policy with your host access rules.
 
 ```php
-use app\security\AppLoginAdmission;
 use yii2\extensions\user\AccountsModule;
-use yii2\extensions\user\session\AccountIdentity;
+use yii2\extensions\user\session\{AccountIdentity, LoginAdmission, LoginDecision};
 
 return [
     'modules' => [
         'account' => [
             'class' => AccountsModule::class,
-            'loginAdmission' => new AppLoginAdmission(),
+            'loginAdmission' => new class implements LoginAdmission {
+                public function decide(AccountIdentity $identity): LoginDecision
+                {
+                    return LoginDecision::COMPLETE;
+                }
+            },
             'signedInRoute' => '/site/index',
         ],
     ],
@@ -55,47 +88,83 @@ return [
 ];
 ```
 
-The module ID gives you the routes `account/login` and `account/logout`. Set `signedInRoute` to a route in the host app.
-The packaged forms use UI Awesome controls and the host's Yii asset manager. Its web-accessible assets directory must be
-writable. The layout follows the system light or dark preference and works with JavaScript disabled.
+Open `account/login` to sign in. Submit a CSRF-protected POST to `account/logout` to end the session. Set
+`signedInRoute` to a local route in the host app. The packaged forms use UI Awesome controls and the host's Yii asset
+manager. Its web-accessible assets directory must be writable. The layout follows the system light or dark preference
+and works with JavaScript disabled.
 
-Supply `loginView`, `registrationView` or `viewLayout` to replace a template. To customize the default layout's
-stylesheet, configure `yii2\extensions\user\session\assets\AccountAsset` in `assetManager.bundles`. The packaged views
-use the `app` message category for labels and feedback.
+## Registration and email confirmation
 
-## Registration preview
+Registration is off by default. To enable `account/register` and email confirmation, merge the following options into
+the `account` module. Supply `$confirmationMail` as a host implementation of
+`yii2\extensions\user\confirmation\ConfirmationDelivery` and use the absolute HTTPS URL for your confirm action.
 
-Registration is off by default. Use `enableRegistration: true` in the module configuration only in a disposable
-development environment, then visit `account/register`. The host must supply a prefixed or unprefixed SQLite `identity`
-table with an auto-generated integer `id` and `auth_key`, and an `account` table with:
+```php
+return [
+    'enableRegistration' => true,
+    'confirmationDelivery' => $confirmationMail,
+    'confirmationUrl' => 'https://accounts.example.test/account/confirm',
+];
+```
 
-- An `id` primary key referencing `identity.id`, with foreign-key checks enabled on the connection.
-- Individually unique `username` and `email` columns.
-- A `password_hash` column that can store a full Argon2id digest, and integer `confirmed_at` and `blocked_at` columns.
+Registration creates the identity, account and optional confirmation digest in one transaction. A duplicate username or
+email gets the same receipt. The host sends the email after commit. Opening the link shows a form. A CSRF-validated POST
+confirms the original mailbox once and leaves the visitor signed out. Links expire after one hour.
 
-SQLite must support multiple `ON CONFLICT` clauses. Registration uses Yii ActiveRecord to create the identity and
-unconfirmed account in one transaction. Its SQL logs and profiles retain placeholders for bound values.
-It does not send email or sign the visitor in. There is no production migration, confirmation flow, or attempt limiting
-in this preview. Do not enable it on an existing or public app.
+Guests can use `account/resend` even when registration is closed. After 60 seconds an eligible resend replaces the
+previous link. Failed delivery leaves the account pending. The host must redact URLs, tokens and form data in its logs.
+The source guide `docs/configuration.md` includes a Yii mailer example and deployment checklist.
 
-## Development status
+## Account security
 
-Verified locally with Yii 22.0, PHP 8.5.11, SQLite, RoadRunner 3.3.2, and PSR Bridge 0.5.1. Email confirmation, password
-recovery, the second-factor challenge, and an upgrade path for existing accounts are not ready.
+Set `signedInRoute` to `/account/security` to show the security screen after login. With an authenticator configured,
+the owner can confirm a device code and save eight single-use recovery codes. An enrolled account remains a guest until
+it passes the challenge. A password reset leaves the authenticator in place.
+
+Email changes require the current password and proof from the new mailbox. Profile editing is opt-in. The staff
+directory is disabled by default and requires separate host permissions to block, unblock or send a password reset.
+
+## Importing existing accounts
+
+Use `yii2\extensions\user\adoption\AccountImporter` with a read-only snapshot and a separate, empty destination. The
+tested source is a prefixed SQLite snapshot with `identity`, `account`, `profile`, `token` and an empty `social_account`
+table. Run `inspect()` and reconcile the count. Resolve unsupported credentials, external identities, factor state and
+duplicate normalized identifiers before calling `import()`.
+
+The importer preserves eligible account IDs, password hashes, status and profile fields. It generates new session keys
+and discards old proofs. Before switching traffic, open `docs/account-import.md` in the source checkout to review the
+table layout, Oracle sequence handling and restore procedure.
+
+## Testing
+
+In the extension checkout, run `composer install` and `composer test` for the SQLite suite. For PHP 8.6, see the PHP 8.6
+installation instructions in `docs/testing.md`. To run `composer test -- --group database` against another engine,
+configure an isolated test database as described in that guide. The tests create and drop tables. Never point them at an
+application database.
 
 ## Documentation
 
-- [Module configuration](#mount-the-module)
-- [Registration preview](#registration-preview)
-- [Development status](#development-status)
+The links below open sections of this README. The guide paths refer to the source checkout. Distribution archives omit
+the `docs/` directory.
+
+- [Installation and migration](#install-the-development-checkout) in `docs/installation.md`
+- [Configuration and routes](#mount-the-module) and [account security](#account-security) in `docs/configuration.md`
+- [Importing existing accounts](#importing-existing-accounts) in `docs/account-import.md`
+- [Testing and database matrix](#testing) in `docs/testing.md`
 
 ## Package information
 
-The Composer package is [yii2-extensions/user](https://github.com/yii2-extensions/user/blob/main/composer.json).
+The Composer package is `yii2-extensions/user`. See the [changelog](CHANGELOG.md) for changes under development.
+
+[![PHP](https://img.shields.io/badge/%3E%3D8.3-777BB4.svg?style=for-the-badge&logo=php&logoColor=white)](https://www.php.net/releases/8.3/en.php)
+[![Yii 2.0.56+](https://img.shields.io/badge/%3E%3D2.0.56-0073AA.svg?style=for-the-badge&logo=yii&logoColor=white)](https://github.com/yiisoft/yii2/releases/tag/2.0.56)
+[![Yii 22.0.x-dev](https://img.shields.io/badge/22.0.x--dev-0073AA.svg?style=for-the-badge&logo=yii&logoColor=white)](https://github.com/yiisoft/yii2/tree/22.0)
 
 ## Project status
 
-The build checks dependency installation, the standalone login form, and pending registration persistence.
+The PHPUnit suite covers the module routes, migrations, concurrent requests, recovery and staff permissions. Every test
+class runs in the database groups on SQLite, MySQL, MariaDB, PostgreSQL, SQL Server and Oracle, except two SQLite-only
+classes that simulate storage failures with triggers.
 
 [![PHPStan level](https://img.shields.io/badge/PHPStan%20level-5-blue)](https://github.com/yii2-extensions/user/actions/workflows/static.yml)
 [![StyleCI](https://img.shields.io/badge/dynamic/xml?url=https%3A%2F%2Fgithub.styleci.io%2Frepos%2F704445204%2Fshield%3Fbranch%3Dmain&query=%2F%2F*%5Blocal-name%28%29%3D%27text%27%5D%5B2%5D&label=StyleCI&style=for-the-badge&logo=github&logoColor=white&color=4F5D95)](https://github.styleci.io/repos/704445204?branch=main)
@@ -118,4 +187,6 @@ The build checks dependency installation, the standalone login form, and pending
 
 ## License
 
-The MIT License. Please see the [license](LICENSE) for more information.
+[![License](https://img.shields.io/badge/License-BSD--3--Clause-brightgreen.svg?style=for-the-badge&logo=opensourceinitiative&logoColor=white&labelColor=555555)](LICENSE)
+
+See the [BSD 3-Clause License](LICENSE) and the [notice for earlier MIT-licensed material](NOTICE).

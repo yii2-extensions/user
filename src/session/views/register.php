@@ -12,6 +12,7 @@ use yii\helpers\Html;
  * @var bool $invalid Whether the submitted registration fields are invalid.
  * @var string|null $loginUrl Optional URL for the sign-in form.
  * @var bool $receipt Whether to display the neutral receipt.
+ * @var string|null $resendUrl Optional URL for requesting another confirmation email.
  */
 ?>
 <h1><?= Html::encode(Yii::t('app', 'Create account')) ?></h1>
@@ -19,6 +20,9 @@ use yii\helpers\Html;
     <p class="ua-receipt" role="status" tabindex="-1" autofocus>
         <?= Html::encode(Yii::t('app', 'Registration received. Sign-in is unavailable until the account is confirmed.')) ?>
     </p>
+    <?php if (isset($resendUrl)): ?>
+        <p><?= Html::a(Html::encode(Yii::t('app', 'Resend confirmation email')), $resendUrl, ['class' => 'ua-switch']) ?></p>
+    <?php endif; ?>
 <?php endif; ?>
 <?php if ($invalid): ?>
     <p class="ua-feedback" role="alert" tabindex="-1" autofocus>

@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace yii2\extensions\user\session\action;
 
 use Yii;
-use yii\web\{ForbiddenHttpException, NotFoundHttpException, Response};
+use yii\web\{ForbiddenHttpException, NotFoundHttpException, Response, TooManyRequestsHttpException};
 use yii2\extensions\user\registration\Registration;
 
 /**
@@ -18,6 +18,7 @@ final class RegisterAction extends AccountAction
      *
      * @throws ForbiddenHttpException if the visitor is already signed in.
      * @throws NotFoundHttpException if the host has not enabled registration.
+     * @throws TooManyRequestsHttpException if the request exceeds the route limit.
      *
      * @return Response|string A local receipt redirect or rendered form. Invalid submissions return status 422.
      */
@@ -41,15 +42,17 @@ final class RegisterAction extends AccountAction
 
         $request = $app->getRequest();
         $response = $app->getResponse();
-        $url = $app->getUrlManager()->createUrl(['/' . $this->getUniqueId()]);
+        $url = $app->getUrlManager()->createUrl(['/' . $this->route()]);
 
+        $confirmation = $module->createConfirmation($app);
         $flashKey = 'yii2-user.registration:' . $module->getUniqueId();
 
         $receipt = false;
         $invalid = false;
 
         if ($request->getIsPost()) {
-            $accepted = (new Registration($app->getDb()))->accept(
+            $this->limitRequests();
+            $accepted = (new Registration($app->getDb(), $confirmation))->accept(
                 $request->post('username'),
                 $request->post('email'),
                 $request->post('password'),
@@ -68,36 +71,18 @@ final class RegisterAction extends AccountAction
             $receipt = $app->getSession()->getFlash($flashKey, false, true) === true;
         }
 
-        $view = $app->getView();
-        $form = $view->renderFile(
-            Yii::getAlias($module->registrationView ?? __DIR__ . '/../views/register.php'),
+        return $this->renderAccountPage(
+            $module->registrationView ?? __DIR__ . '/../views/register.php',
             [
                 'actionUrl' => $url,
                 'invalid' => $invalid,
-                'loginUrl' => $app->getUrlManager()->createUrl(['/' . $module->getUniqueId() . '/login']),
+                'loginUrl' => $app->getUrlManager()->createUrl(['/' . $this->route('login')]),
                 'receipt' => $receipt,
+                'resendUrl' => $confirmation === null
+                    ? null
+                    : $app->getUrlManager()->createUrl(['/' . $this->route('resend')]),
             ],
-            $this,
+            Yii::t('app', 'Create account'),
         );
-
-        return $view->renderFile(
-            Yii::getAlias($module->viewLayout ?? __DIR__ . '/../views/layout.php'),
-            [
-                'content' => $form,
-                'title' => Yii::t('app', 'Create account'),
-            ],
-            $this,
-        );
-    }
-
-    /**
-     * @return list<string> HTTP methods allowed for registration.
-     */
-    protected function methods(): array
-    {
-        return [
-            'GET',
-            'POST',
-        ];
     }
 }

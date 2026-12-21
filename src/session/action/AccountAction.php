@@ -4,53 +4,56 @@ declare(strict_types=1);
 
 namespace yii2\extensions\user\session\action;
 
+use SensitiveParameter;
 use Yii;
-use yii\base\InvalidConfigException;
-use yii\filters\VerbFilter;
-use yii\web\{Action, Application, BadRequestHttpException};
+use yii\base\{Action, InvalidConfigException};
+use yii\web\{Application, ForbiddenHttpException, NotFoundHttpException, Response, TooManyRequestsHttpException, UnauthorizedHttpException};
 use yii2\extensions\user\AccountsModule;
-use yii2\extensions\user\session\AccountIdentity;
+use yii2\extensions\user\admin\Administration;
+use yii2\extensions\user\confirmation\Confirmation;
+use yii2\extensions\user\factor\FactorSession;
+use yii2\extensions\user\session\{AccountController, AccountIdentity};
+use yii2\extensions\user\storage\Attempt;
 
 use function in_array;
+use function preg_match;
 
 /**
- * Applies shared host, HTTP method, and CSRF checks to standalone account actions.
+ * Applies shared host checks to the account actions hosted by {@see AccountController}.
+ *
+ * The controller enforces the HTTP methods and Yii's standard CSRF validation before an action runs.
  */
 abstract class AccountAction extends Action
 {
     /**
-     * @return list<string> The method allowlist for this standalone action.
-     */
-    abstract protected function methods(): array;
-
-    /**
-     * Configures Yii to allow only the action's browser methods.
+     * Resolves the module that owns the account route through the hosting controller.
      *
-     * @return array<string, mixed> Configuration for the attached verb filter.
-     */
-    final public function behaviors(): array
-    {
-        return ['verbs' => ['class' => VerbFilter::class, 'actions' => ['*' => $this->methods()]]];
-    }
-
-    /**
-     * Resolves the module that owns the standalone route.
-     *
-     * @throws InvalidConfigException if the action is not dispatched directly by an accounts module.
+     * @throws InvalidConfigException if the action is not hosted by the account controller of an accounts module.
      *
      * @return AccountsModule The module that owns this action.
      */
     final protected function accountsModule(): AccountsModule
     {
-        $owner = $this->getModule();
+        return $this->accountController()->module;
+    }
 
-        if (!$owner instanceof AccountsModule || $this->controller !== null) {
-            throw new InvalidConfigException(
-                'Mount account actions within the AccountsModule namespace.',
-            );
+    /**
+     * Resolves the account operator and host RBAC component for opt-in staff actions.
+     *
+     * @throws NotFoundHttpException if the host has disabled staff access.
+     */
+    final protected function administration(): Administration
+    {
+        $module = $this->accountsModule();
+
+        if (!$module->enableAdministration) {
+            throw new NotFoundHttpException();
         }
 
-        return $owner;
+        $this->owner();
+        $app = $this->application();
+
+        return new Administration($app->getDb(), $app->getUser(), $module->passwordReset);
     }
 
     /**
@@ -72,26 +75,20 @@ abstract class AccountAction extends Action
     }
 
     /**
-     * Validates the host's session settings and enforces standard CSRF tokens on POST requests.
+     * Validates the host's session and CSRF settings before the action runs.
      *
      * @throws InvalidConfigException if the action is not mounted correctly or host settings are incompatible.
-     * @throws BadRequestHttpException if a POST request fails CSRF validation.
      *
      * @return bool Whether dispatch can continue.
      */
     final protected function beforeRun(): bool
     {
-        $this->accountsModule();
+        $controller = $this->accountController();
 
         $app = $this->application();
 
         $request = $app->getRequest();
         $user = $app->getUser();
-
-        $app
-            ->getResponse()
-            ->getHeaders()
-            ->set('Cache-Control', 'no-store');
 
         if (
             !$user->enableSession
@@ -105,6 +102,7 @@ abstract class AccountAction extends Action
 
         if (
             !$request->enableCsrfValidation
+            || !$controller->enableCsrfValidation
             || $request->validateCsrfHeaderOnly
             || in_array('POST', $request->csrfTokenSafeMethods, true)
         ) {
@@ -113,12 +111,182 @@ abstract class AccountAction extends Action
             );
         }
 
-        if ($request->getIsPost() && !$request->validateCsrfToken()) {
-            throw new BadRequestHttpException(
-                'Unable to verify your data submission.',
+        return parent::beforeRun();
+    }
+
+    /**
+     * Binds transient factor state to the current application and module mount.
+     */
+    final protected function factorSession(): FactorSession
+    {
+        return new FactorSession($this->application(), $this->accountsModule()->getUniqueId());
+    }
+
+    /**
+     * Resolves the opt-in confirmation service for a guest using this module.
+     *
+     * @throws NotFoundHttpException if confirmation is disabled.
+     * @throws ForbiddenHttpException if an authenticated user requests a guest route.
+     */
+    final protected function guestConfirmation(): Confirmation
+    {
+        $app = $this->application();
+        $confirmation = $this->accountsModule()->createConfirmation($app);
+
+        if ($confirmation === null) {
+            throw new NotFoundHttpException('Email confirmation is not available.');
+        }
+
+        if (!$app->getUser()->getIsGuest()) {
+            throw new ForbiddenHttpException('Email confirmation is only available to guests.');
+        }
+
+        return $confirmation;
+    }
+
+    /**
+     * Limits requests to 30 per route and client IP in a 60-second window.
+     *
+     * @throws TooManyRequestsHttpException when the caller has exhausted the route's window.
+     */
+    final protected function limitRequests(): void
+    {
+        $app = $this->application();
+
+        if (!Attempt::take($app->getDb(), 'browser:' . $this->id . ':' . $app->getRequest()->getUserIP(), 30, 60)) {
+            throw new TooManyRequestsHttpException('Please wait before trying again.');
+        }
+    }
+
+    /**
+     * Resolves the authenticated owner from this request.
+     *
+     * @throws UnauthorizedHttpException if the session has no active account.
+     */
+    final protected function owner(): AccountIdentity
+    {
+        $identity = $this->application()->getUser()->getIdentity();
+
+        if (!$identity instanceof AccountIdentity) {
+            throw new UnauthorizedHttpException('Sign in first.');
+        }
+
+        return $identity;
+    }
+
+    /**
+     * Renders a server-side view using a host override when available.
+     *
+     * @param string $title Localized page title.
+     * @param array<string, mixed> $values Additional view data.
+     */
+    final protected function page(string $title, #[SensitiveParameter] array $values): string
+    {
+        $module = $this->accountsModule();
+
+        return $this->renderAccountPage(
+            $module->views[$this->id] ?? __DIR__ . '/../views/' . $this->id . '.php',
+            ['title' => $title, 'actionUrl' => $this->url($this->id), ...$values],
+            $title,
+        );
+    }
+
+    /**
+     * Redirects to a mounted action after a successful POST.
+     *
+     * @param string $route Local action ID in the same module.
+     */
+    final protected function redirectTo(string $route): Response
+    {
+        return $this->application()->getResponse()->redirect($this->url($route), 303, false);
+    }
+
+    /**
+     * Renders the selected form inside the module's configured layout.
+     *
+     * @param string $file View file or configured Yii alias.
+     * @param array<string, mixed> $params View variables for this response.
+     * @param string $title Localized page title.
+     */
+    final protected function renderAccountPage(string $file, #[SensitiveParameter] array $params, string $title): string
+    {
+        $view = $this->application()->getView();
+        $content = $view->renderFile(Yii::getAlias($file), $params, $this);
+
+        return $view->renderFile(
+            Yii::getAlias($this->accountsModule()->viewLayout ?? __DIR__ . '/../views/layout.php'),
+            ['content' => $content, 'title' => $title],
+            $this,
+        );
+    }
+
+    /**
+     * Rejects authenticated requests to guest-only endpoints.
+     *
+     * @throws ForbiddenHttpException if a session already has an identity.
+     */
+    final protected function requireGuest(): void
+    {
+        if (!$this->application()->getUser()->getIsGuest()) {
+            throw new ForbiddenHttpException('Sign out before using this account link.');
+        }
+    }
+
+    /**
+     * Returns the application route `<module unique ID>/<action ID>` used in URLs and session keys.
+     *
+     * @param string|null $action Module-local action ID, or `null` for this action.
+     */
+    final protected function route(string|null $action = null): string
+    {
+        return $this->accountsModule()->getUniqueId() . '/' . ($action ?? $this->id);
+    }
+
+    /**
+     * Resolves a trusted local landing page only when an admission policy is present.
+     *
+     * @throws InvalidConfigException if the host has no admission policy or local landing route.
+     */
+    final protected function signedInUrl(): string
+    {
+        $module = $this->accountsModule();
+
+        if (
+            $module->loginAdmission === null
+            || preg_match('/\A\/[a-zA-Z0-9_-]+(?:\/[a-zA-Z0-9_-]+)*\z/', $module->signedInRoute) !== 1
+        ) {
+            throw new InvalidConfigException('Configure an account login admission policy and a local signed-in route.');
+        }
+
+        return $this->application()->getUrlManager()->createUrl([$module->signedInRoute]);
+    }
+
+    /**
+     * Builds a local URL under the configured module mount.
+     *
+     * @param string $route Module-local action ID.
+     * @param array<string, int|string> $params Optional non-secret query parameters.
+     */
+    final protected function url(string $route, array $params = []): string
+    {
+        return $this->application()->getUrlManager()->createUrl(['/' . $this->route($route), ...$params]);
+    }
+
+    /**
+     * Resolves the account controller hosting this action.
+     *
+     * @throws InvalidConfigException if the action is not hosted by the account controller of an accounts module.
+     */
+    private function accountController(): AccountController
+    {
+        $controller = $this->controller;
+
+        if (!$controller instanceof AccountController) {
+            throw new InvalidConfigException(
+                'Host account actions in the AccountController of an AccountsModule.',
             );
         }
 
-        return parent::beforeRun();
+        return $controller;
     }
 }

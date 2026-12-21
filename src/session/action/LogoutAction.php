@@ -39,17 +39,9 @@ final class LogoutAction extends AccountAction
         }
 
         return $app->getResponse()->redirect(
-            $app->getUrlManager()->createUrl(['/' . $this->accountsModule()->getUniqueId() . '/login']),
+            $app->getUrlManager()->createUrl(['/' . $this->route('login')]),
             303,
             false,
         );
-    }
-
-    /**
-     * @return list<string> The browser methods accepted by logout.
-     */
-    protected function methods(): array
-    {
-        return ['POST'];
     }
 }

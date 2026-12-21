@@ -15,7 +15,12 @@ ij_php_space_before_short_closure_left_parenthesis = false
 ij_php_space_after_type_cast = true
 
 [*.md]
+indent_size = unset
 trim_trailing_whitespace = false
 
 [*.yml]
 indent_size = 2
+
+[LICENSE*]
+indent_style = unset
+indent_size = unset

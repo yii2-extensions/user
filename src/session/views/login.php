@@ -10,6 +10,7 @@ use yii\helpers\Html;
 /**
  * @var string $actionUrl Local URL that handles the form's POST request.
  * @var bool $failure Whether a previous submission could not complete login.
+ * @var string|null $recoverUrl Optional URL to request a recovery email.
  * @var string|null $registrationUrl Optional URL for the enabled registration form.
  */
 ?>
@@ -47,4 +48,7 @@ use yii\helpers\Html;
 <?= Html::endForm() ?>
 <?php if (isset($registrationUrl)): ?>
     <?= Html::a(Html::encode(Yii::t('app', 'Create account')), $registrationUrl, ['class' => 'ua-switch']) ?>
+<?php endif; ?>
+<?php if (isset($recoverUrl)): ?>
+    <?= Html::a(Html::encode(Yii::t('app', 'Forgot password?')), $recoverUrl, ['class' => 'ua-switch']) ?>
 <?php endif; ?>

@@ -6,25 +6,118 @@ namespace yii2\extensions\user\tests\integration;
 
 use DOMDocument;
 use DOMXPath;
-use PHPUnit\Framework\Attributes\{PreserveGlobalState, RunTestsInSeparateProcesses};
-use PHPUnit\Framework\TestCase;
+use PHPUnit\Framework\Attributes\{Group, PreserveGlobalState, RunTestsInSeparateProcesses, TestWith};
 use Yii;
-use yii\helpers\FileHelper;
+use yii\base\{InvalidConfigException, InvalidRouteException};
+use yii\helpers\{FileHelper, Url};
 use yii\i18n\PhpMessageSource;
-use yii\web\Application;
+use yii\log\{Logger, Target};
+use yii\web\{Application, Controller, MethodNotAllowedHttpException, NotFoundHttpException};
 use yii2\extensions\user\AccountsModule;
-use yii2\extensions\user\session\{AccountIdentity, LoginAdmission, LoginDecision};
+use yii2\extensions\user\confirmation\ConfirmationDelivery;
+use yii2\extensions\user\session\{AccountController, AccountIdentity, LoginAdmission, LoginDecision};
 use yii2\extensions\user\session\action\LoginAction;
 use yii2\extensions\user\session\assets\AccountAsset;
+use yii2\extensions\user\tests\support\DatabaseTestCase;
+
+use function defined;
 
 /**
- * Integration tests for {@see LoginAction} through the Yii application router.
+ * Integration tests for {@see AccountsModule} and the routes of its {@see AccountController} through the Yii router.
  */
+#[Group('database')]
+#[Group(YII_USER_TEST_DRIVER)]
 #[RunTestsInSeparateProcesses]
 #[PreserveGlobalState(false)]
-final class AccountLoginTest extends TestCase
+final class AccountLoginTest extends DatabaseTestCase
 {
     private string $assetsPath;
+
+    public function testOfferConfirmationWithoutQueryingStorage(): void
+    {
+        $app = $this->application(
+            'members',
+            confirmationDelivery: self::createStub(ConfirmationDelivery::class),
+        );
+
+        $token = bin2hex(random_bytes(32));
+
+        $request = $app->getRequest();
+
+        $request->setQueryParams(['token' => $token]);
+
+        $previousLogger = Yii::getLogger();
+
+        $logger = new Logger(['flushInterval' => 0]);
+
+        Yii::setLogger($logger);
+
+        try {
+            $document = self::document($app->runAction('members/confirm'));
+        } finally {
+            Yii::setLogger($previousLogger);
+        }
+
+        self::assertSame(
+            '/members/confirm',
+            $document->evaluate('string(//form[@method="post"]/@action)'),
+            'The confirmation form must post to the mounted route without the token in its URL.',
+        );
+        self::assertTrue(
+            $token === $document->evaluate('string(//form/input[@type="hidden" and @name="token"]/@value)'),
+            'The confirmation form must submit the token from the email link in the request body.',
+        );
+        self::assertNotSame(
+            '',
+            $document->evaluate('string(//form/input[@type="hidden" and @name="_csrf"]/@value)'),
+            'The mounted confirmation form must include a Yii CSRF token.',
+        );
+        self::assertSame(
+            'no-referrer',
+            $app->getResponse()->getHeaders()->get('Referrer-Policy'),
+            'Navigation from the confirmation page must suppress the referrer.',
+        );
+        self::assertSame(
+            [],
+            Target::filterMessages($logger->messages, 0, ['yii\\db\\*']),
+            'Opening a confirmation link must leave account storage untouched.',
+        );
+
+        $request->setQueryParams([]);
+
+        $landing = self::document($app->runAction('members/confirm'));
+
+        self::assertSame(
+            200,
+            $app->getResponse()->getStatusCode(),
+            'The clean confirmation URL must remain usable.',
+        );
+        self::assertSame(
+            0.0,
+            $landing->evaluate('count(//*[@role="alert"] | //form)'),
+            'The clean URL must give guidance without an error or a confirmation form.',
+        );
+        self::assertNotSame(
+            '',
+            $landing->evaluate('normalize-space(//a[@href="/members/resend"])'),
+            'The clean confirmation URL must offer a fresh email.',
+        );
+
+        $request->setQueryParams(['token' => 'incomplete']);
+
+        $invalid = self::document($app->runAction('members/confirm'));
+
+        self::assertSame(
+            422,
+            $app->getResponse()->getStatusCode(),
+            'A malformed confirmation token must return 422.',
+        );
+        self::assertNotSame(
+            '',
+            $invalid->evaluate('normalize-space(//*[@role="alert"]//a[@href="/members/resend"])'),
+            'The generic confirmation error must link to the mounted resend form.',
+        );
+    }
 
     public function testRenderHostMessagesAndStylesheet(): void
     {
@@ -100,69 +193,10 @@ final class AccountLoginTest extends TestCase
         );
     }
 
-    public function testRenderRegistrationAndSignInLinksForTheMountedModule(): void
-    {
-        $app = $this->application(
-            'members',
-            true,
-        );
-
-        $login = self::document($app->runAction('members/login'));
-        $register = self::document($app->runAction('members/register'));
-
-        self::assertNotSame(
-            '',
-            $login->evaluate('normalize-space(//a[@href="/members/register"])'),
-            'The sign-in page must show a link to registration under the members module.',
-        );
-        self::assertNotSame(
-            '',
-            $register->evaluate('normalize-space(//a[@href="/members/login"])'),
-            'The registration page must show a link back to sign-in under the members module.',
-        );
-        self::assertSame(
-            '/members/register',
-            $register->evaluate('string(//form[@method="post"]/@action)'),
-            'The registration form must post to the register route under the members module.',
-        );
-
-        $fields = [
-            'username',
-            'email',
-            'password',
-        ];
-
-        foreach ($fields as $field) {
-            self::assertNotSame(
-                '',
-                $register->evaluate("normalize-space(//label[@for = //input[@name='$field']/@id])"),
-                "The $field input must have a visible label.",
-            );
-        }
-
-        foreach (['username', 'password'] as $field) {
-            $description = $register->evaluate("string(//input[@name='$field']/@aria-describedby)");
-
-            self::assertNotSame(
-                '',
-                $description,
-                "The registration $field input must reference its help text with aria-describedby.",
-            );
-
-            foreach (explode(' ', $description) as $id) {
-                self::assertNotSame(
-                    '',
-                    $register->evaluate("normalize-space(//*[@id='$id'])"),
-                    "The help element '$id' referenced by the registration $field input must contain text.",
-                );
-            }
-        }
-    }
-
     /**
-     * Checks that Yii resolves the standalone action and renders a POST form with CSRF protection.
+     * Checks that Yii resolves the login action and renders a POST form with CSRF protection.
      */
-    public function testRenderStandaloneLoginForm(): void
+    public function testRenderLoginForm(): void
     {
         $app = $this->application();
 
@@ -222,9 +256,239 @@ final class AccountLoginTest extends TestCase
         );
     }
 
+    public function testRenderRegistrationAndSignInLinksForTheMountedModule(): void
+    {
+        $app = $this->application(
+            'members',
+            true,
+        );
+
+        $login = self::document($app->runAction('members/login'));
+        $register = self::document($app->runAction('members/register'));
+
+        self::assertNotSame(
+            '',
+            $login->evaluate('normalize-space(//a[@href="/members/register"])'),
+            'The sign-in page must show a link to registration under the members module.',
+        );
+        self::assertNotSame(
+            '',
+            $register->evaluate('normalize-space(//a[@href="/members/login"])'),
+            'The registration page must show a link back to sign-in under the members module.',
+        );
+        self::assertSame(
+            '/members/register',
+            $register->evaluate('string(//form[@method="post"]/@action)'),
+            'The registration form must post to the register route under the members module.',
+        );
+
+        $fields = [
+            'username',
+            'email',
+            'password',
+        ];
+
+        foreach ($fields as $field) {
+            self::assertNotSame(
+                '',
+                $register->evaluate("normalize-space(//label[@for = //input[@name='$field']/@id])"),
+                "The $field input must have a visible label.",
+            );
+        }
+
+        foreach (['username', 'password'] as $field) {
+            $description = $register->evaluate("string(//input[@name='$field']/@aria-describedby)");
+
+            self::assertNotSame(
+                '',
+                $description,
+                "The registration $field input must reference its help text with aria-describedby.",
+            );
+
+            foreach (explode(' ', $description) as $id) {
+                self::assertNotSame(
+                    '',
+                    $register->evaluate("normalize-space(//*[@id='$id'])"),
+                    "The help element '$id' referenced by the registration $field input must contain text.",
+                );
+            }
+        }
+    }
+
+    public function testResendRedirectsToNeutralReceiptForUnknownEmail(): void
+    {
+        $app = $this->application(
+            'members',
+            confirmationDelivery: self::createStub(ConfirmationDelivery::class),
+        );
+
+        $request = $app->getRequest();
+
+        $request->setHostInfo('https://accounts.example.test');
+
+        $document = self::document($app->runAction('members/resend'));
+
+        self::assertSame(
+            '/members/resend',
+            $document->evaluate('string(//form[@method="post"]/@action)'),
+            'Guests must be able to request another email while registration is closed.',
+        );
+
+        $_SERVER['REQUEST_METHOD'] = 'POST';
+
+        $request->setBodyParams([
+            $request->csrfParam => $document->evaluate('string(//form/input[@name="_csrf"]/@value)'),
+            'email' => 'unknown@example.test',
+        ]);
+
+        $response = $app->runAction('members/resend');
+
+        self::assertSame(
+            303,
+            $response->getStatusCode(),
+            'A resend submission must redirect to its receipt.',
+        );
+        self::assertSame(
+            'https://accounts.example.test/members/resend',
+            $response->getHeaders()->get('Location'),
+            'The receipt URL must omit the submitted email address.',
+        );
+
+        $_SERVER['REQUEST_METHOD'] = 'GET';
+
+        $response->clear();
+
+        $receipt = self::document($app->runAction('members/resend'));
+
+        self::assertSame(
+            'If your account is awaiting confirmation, check your inbox for a confirmation link.',
+            $receipt->evaluate('normalize-space(//*[@role="status"])'),
+            'An unknown address must receive the neutral resend receipt.',
+        );
+    }
+
+    public function testResolveTheDefaultRouteAndRelativeUrlsUnderTheModuleMount(): void
+    {
+        $app = $this->application('members');
+
+        self::assertIsString(
+            $app->runAction('members'),
+            'The default route must render a page.',
+        );
+        self::assertInstanceOf(
+            LoginAction::class,
+            $app->requestedAction,
+            "Default route must be 'login'.",
+        );
+        self::assertSame(
+            'members/login',
+            $app->requestedAction->getUniqueId(),
+            'The action route must omit the controller segment.',
+        );
+        self::assertSame(
+            '/members/register',
+            Url::to(['register']),
+            'Relative routes must stay under the mount.',
+        );
+    }
+
+    public function testThrowInvalidConfigExceptionWhenActionIsHostedOutsideTheAccountController(): void
+    {
+        $app = $this->application();
+        $action = new LoginAction('login', new Controller('site', $app));
+
+        $this->expectException(InvalidConfigException::class);
+        $this->expectExceptionMessage('Host account actions in the AccountController of an AccountsModule.');
+
+        $action->runWithParams([]);
+    }
+
+    public function testThrowInvalidConfigExceptionWhenControllerCsrfValidationIsDisabled(): void
+    {
+        $app = $this->application();
+
+        Yii::$container->set(AccountController::class, ['enableCsrfValidation' => false]);
+
+        $this->expectException(InvalidConfigException::class);
+        $this->expectExceptionMessage(
+            'Configure standard Yii CSRF token validation for account POST requests.',
+        );
+
+        $app->runAction('account/login');
+    }
+
+    /**
+     * Checks that unknown action IDs and internal controller segments end in Yii's standard routing failure.
+     *
+     * @param string $route Application route that names no account action.
+     */
+    #[TestWith(['account/unknown'])]
+    #[TestWith(['account/account/login'])]
+    #[TestWith(['account/login/extra'])]
+    public function testThrowInvalidRouteExceptionForUnknownAccountRoute(string $route): void
+    {
+        $app = $this->application();
+
+        $this->expectException(InvalidRouteException::class);
+
+        $app->runAction($route);
+    }
+
+    /**
+     * Checks the HTTP method allow-list of the account controller.
+     *
+     * @param string $route Account route requested with the given method.
+     * @param string $method Request method that the route does not accept.
+     * @param string $allowed Expected value of the 'Allow' response header.
+     */
+    #[TestWith(['account/logout', 'GET', 'POST'])]
+    #[TestWith(['account/security', 'POST', 'GET'])]
+    #[TestWith(['account/admin', 'POST', 'GET'])]
+    #[TestWith(['account/login', 'PUT', 'GET, POST'])]
+    public function testThrowMethodNotAllowedHttpExceptionForUnsupportedMethod(
+        string $route,
+        string $method,
+        string $allowed,
+    ): void {
+        $app = $this->application();
+        $_SERVER['REQUEST_METHOD'] = $method;
+
+        try {
+            $app->runAction($route);
+
+            self::fail(
+                'The method must be rejected.',
+            );
+        } catch (MethodNotAllowedHttpException) {
+            self::assertSame(
+                $allowed,
+                $app->getResponse()->getHeaders()->get('Allow'),
+                'Allow header mismatch.',
+            );
+        }
+    }
+
+    /**
+     * Checks that confirmation routes remain unavailable without a delivery service.
+     *
+     * @param string $route Local confirmation action requested by the guest.
+     */
+    #[TestWith(['confirm'])]
+    #[TestWith(['resend'])]
+    public function testThrowNotFoundWhenConfirmationIsDisabled(string $route): void
+    {
+        $app = $this->application('members', true);
+
+        $this->expectException(NotFoundHttpException::class);
+
+        $app->runAction("members/$route");
+    }
+
     protected function setUp(): void
     {
-        define('YII_ENABLE_ERROR_HANDLER', false);
+        defined('YII_ENABLE_ERROR_HANDLER') || define('YII_ENABLE_ERROR_HANDLER', false);
+
+        parent::setUp();
 
         $this->assetsPath = sys_get_temp_dir() . '/yii-user-views-' . bin2hex(random_bytes(12));
 
@@ -233,13 +497,29 @@ final class AccountLoginTest extends TestCase
 
     protected function tearDown(): void
     {
-        Yii::$app?->getSession()->close();
+        try {
+            Yii::$app?->getSession()->close();
 
-        FileHelper::removeDirectory($this->assetsPath);
+            if (isset($this->assetsPath)) {
+                FileHelper::removeDirectory($this->assetsPath);
+            }
+        } finally {
+            parent::tearDown();
+        }
     }
 
-    private function application(string $mount = 'account', bool $enableRegistration = false): Application
-    {
+    /**
+     * Mounts the account module in a fresh web application with the requested host options.
+     *
+     * @param string $mount Module ID to resolve through the Yii router.
+     * @param bool $enableRegistration Whether the application accepts public sign-ups.
+     * @param ConfirmationDelivery|null $confirmationDelivery Test adapter, or `null` to omit confirmation.
+     */
+    private function application(
+        string $mount = 'account',
+        bool $enableRegistration = false,
+        ConfirmationDelivery|null $confirmationDelivery = null,
+    ): Application {
         $_SERVER['REQUEST_METHOD'] = 'GET';
 
         return new Application(
@@ -253,7 +533,11 @@ final class AccountLoginTest extends TestCase
                     $mount => [
                         'class' => AccountsModule::class,
                         'enableRegistration' => $enableRegistration,
-                        'loginAdmission' => new class () implements LoginAdmission {
+                        'confirmationDelivery' => $confirmationDelivery,
+                        'confirmationUrl' => $confirmationDelivery === null
+                            ? null
+                            : "https://accounts.example.test/$mount/confirm",
+                        'loginAdmission' => new class implements LoginAdmission {
                             /**
                              * Keeps this fixture unauthenticated while it checks the form.
                              *
@@ -263,13 +547,17 @@ final class AccountLoginTest extends TestCase
                              */
                             public function decide(AccountIdentity $identity): LoginDecision
                             {
-                                return LoginDecision::Deny;
+                                return LoginDecision::DENY;
                             }
                         },
                     ],
                 ],
                 'components' => [
-                    'assetManager' => ['basePath' => $this->assetsPath, 'baseUrl' => '/test-assets'],
+                    'assetManager' => [
+                        'basePath' => $this->assetsPath,
+                        'baseUrl' => '/test-assets',
+                    ],
+                    'db' => $this->db,
                     'session' => ['savePath' => $this->assetsPath],
                     'request' => [
                         'cookieValidationKey' => bin2hex(random_bytes(32)),
@@ -282,15 +570,24 @@ final class AccountLoginTest extends TestCase
                         'scriptUrl' => '/index.php',
                         'baseUrl' => '',
                     ],
-                    'user' => ['identityClass' => AccountIdentity::class, 'enableAutoLogin' => false],
+                    'user' => [
+                        'identityClass' => AccountIdentity::class,
+                        'enableAutoLogin' => false,
+                    ],
                 ],
             ],
         );
     }
 
+    /**
+     * Parses the rendered page for structural and accessibility assertions.
+     *
+     * @param string $markup HTML returned by the action.
+     */
     private static function document(string $markup): DOMXPath
     {
         $document = new DOMDocument();
+
         self::assertTrue(
             $document->loadHTML($markup, LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING),
             'The rendered account page must be parseable as HTML.',

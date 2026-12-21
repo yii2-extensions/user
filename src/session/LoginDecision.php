@@ -10,15 +10,15 @@ namespace yii2\extensions\user\session;
 enum LoginDecision
 {
     /**
-     * Allows Yii to establish the authenticated session.
+     * Allows sign-in. An enrolled authenticator still requires a valid second factor.
      */
-    case Complete;
+    case COMPLETE;
     /**
      * Leaves the visitor unauthenticated.
      */
-    case Deny;
+    case DENY;
     /**
-     * Leaves the visitor unauthenticated pending a second factor. This package does not serve a challenge yet.
+     * Requires proof from an enrolled factor. An account without an enrollment cannot sign in.
      */
-    case RequiresSecondFactor;
+    case REQUIRES_SECOND_FACTOR;
 }

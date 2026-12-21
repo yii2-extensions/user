@@ -1,0 +1,53 @@
+---
+on:
+  pull_request: &ignore-paths
+    paths-ignore:
+      - "docs/**"
+      - "README.md"
+      - "CHANGELOG.md"
+
+  push: *ignore-paths
+
+name: build-pgsql
+
+permissions:
+  contents: read
+
+jobs:
+  pgsql:
+    name: PostgreSQL account tests with Yii ${{ matrix.yii }}
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ["8.3", "8.5", "8.6"]
+        yii: ["2.0.56", "22.0.x-dev"]
+    uses: yii2-framework/actions/.github/workflows/phpunit-database.yml@4bd25373aa13fc03cc8407d4c2d6c125e51c5e37 # v2.0.10
+    with:
+      # HTML Purifier currently declares PHP support through 8.5.
+      composer-command: >-
+        require yiisoft/yii2:${{ matrix.yii }}${{ matrix.php == '8.6' && ' --ignore-platform-req=php+' || '' }}
+      composer-version: "2.11.4"
+      concurrency-group: pgsql-${{ matrix.yii }}-${{ github.workflow }}-${{ github.ref }}
+      coverage-driver: none
+      database-env: |
+        {
+          "POSTGRES_DB": "yii_accounts",
+          "POSTGRES_USER": "accounttest",
+          "POSTGRES_PASSWORD": "Fixture_${{ github.run_id }}_Db"
+        }
+      database-health-cmd: "pg_isready -h 127.0.0.1 -U accounttest -d yii_accounts"
+      database-health-retries: 15
+      database-image: postgres
+      database-port: 5432
+      database-type: pgsql
+      database-versions: '["17"]'
+      extensions: dom, filter, mbstring, pdo, pdo_pgsql, pdo_sqlite, sodium, xmlwriter, zip
+      php-version: "[${{ matrix.php }}]"
+      phpunit-group: pgsql
+      setup-commands: |
+        {
+          echo 'YII_USER_TEST_ISOLATED=1'
+          echo 'YII_USER_TEST_DSN=pgsql:host=127.0.0.1;port=5432;dbname=yii_accounts'
+          echo 'YII_USER_TEST_USERNAME=accounttest'
+          echo "YII_USER_TEST_PASSWORD=Fixture_${GITHUB_RUN_ID}_Db"
+        } >> "$GITHUB_ENV"

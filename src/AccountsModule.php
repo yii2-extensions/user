@@ -4,24 +4,58 @@ declare(strict_types=1);
 
 namespace yii2\extensions\user;
 
-use yii\base\Module;
-use yii2\extensions\user\session\LoginAdmission;
+use Yii;
+use yii\base\{InvalidConfigException, Module};
+use yii\web\Application;
+use yii2\extensions\user\confirmation\{Confirmation, ConfirmationDelivery};
+use yii2\extensions\user\factor\Authenticator;
+use yii2\extensions\user\link\LinkSender;
+use yii2\extensions\user\session\{AccountController, LoginAdmission};
+
+use function trim;
 
 /**
- * Mounts standalone account routes for a Yii 22 web application.
+ * Mounts the account routes of a Yii web application under `<module>/<action>`.
+ *
+ * Every module-local route resolves to an action of {@see AccountController}; an unknown action ID ends in Yii's
+ * standard {@see \yii\base\InvalidRouteException}.
  */
 final class AccountsModule extends Module
 {
     /**
-     * Namespace that Yii searches for the module's standalone account actions.
+     * Host-managed TOTP keys and issuer. Enrolled accounts require a working key ring to sign in.
      */
-    public string|null $actionNamespace = 'yii2\extensions\user\session\action';
+    public Authenticator|null $authenticator = null;
+    /**
+     * Host transport for confirmation emails, paired with the trusted confirmation URL.
+     */
+    public ConfirmationDelivery|null $confirmationDelivery = null;
+    /**
+     * Absolute HTTPS URL of the mounted confirm action, supplied by the host.
+     */
+    public string|null $confirmationUrl = null;
+    /**
+     * Optional PHP template for the confirmation form, result and invalid-link states.
+     */
+    public string|null $confirmationView = null;
     /**
      * @var string Route used when the module URL does not specify an action.
      */
     public $defaultRoute = 'login';
     /**
-     * Whether a host with a disposable preview schema accepts guest registrations.
+     * Optional link sender for changing a signed-in user's email address.
+     */
+    public LinkSender|null $emailChange = null;
+    /**
+     * Exposes administration routes. Each operation additionally requires explicit host RBAC grants.
+     */
+    public bool $enableAdministration = false;
+    /**
+     * Allows signed-in users to edit their public profile.
+     */
+    public bool $enableProfile = false;
+    /**
+     * Whether the application accepts guest registrations.
      */
     public bool $enableRegistration = false;
     /**
@@ -30,14 +64,22 @@ final class AccountsModule extends Module
     public LoginAdmission|null $loginAdmission = null;
     /**
      * PHP view file or Yii alias for the login form, or `null` to use the packaged form.
-     * The view receives `$actionUrl`, `$failure` and `$registrationUrl` (null when registration is disabled).
+     * The view receives `$actionUrl`, `$failure` and `$registrationUrl` (`null` when registration is disabled).
      */
     public string|null $loginView = null;
     /**
+     * Optional link sender for recovering the password of a confirmed account.
+     */
+    public LinkSender|null $passwordReset = null;
+    /**
      * PHP view file or Yii alias for registration, or `null` to use the packaged form.
-     * The view receives `$actionUrl`, `$invalid`, `$receipt` and the local `$loginUrl`.
+     * The view receives `$actionUrl`, `$invalid`, `$receipt` and the local `$loginUrl` and optional `$resendUrl`.
      */
     public string|null $registrationView = null;
+    /**
+     * Optional PHP template for the resend form and its neutral receipt.
+     */
+    public string|null $resendView = null;
     /**
      * Absolute Yii route for successful login. Set it in host configuration, not from request input.
      */
@@ -47,4 +89,53 @@ final class AccountsModule extends Module
      * The layout receives the rendered form in `$content` and the translated page title in `$title`.
      */
     public string|null $viewLayout = null;
+    /**
+     * @var array<string, string> View aliases keyed by the local lifecycle, security or administration route.
+     */
+    public array $views = [];
+
+    /**
+     * Creates a confirmation service on the current application's connection when delivery is configured.
+     *
+     * @param Application $app Current web application providing the database.
+     *
+     * @throws InvalidConfigException if the confirmation settings are incomplete or the URL is invalid.
+     *
+     * @return Confirmation|null Configured service, or `null` when both settings are absent.
+     */
+    public function createConfirmation(Application $app): Confirmation|null
+    {
+        if ($this->confirmationDelivery === null && $this->confirmationUrl === null) {
+            return null;
+        }
+
+        if ($this->confirmationDelivery === null || $this->confirmationUrl === null) {
+            throw new InvalidConfigException(
+                'Configure both confirmationDelivery and confirmationUrl.',
+            );
+        }
+
+        return new Confirmation(
+            $app->getDb(),
+            $this->confirmationDelivery,
+            $this->confirmationUrl,
+        );
+    }
+
+    /**
+     * Resolves every module-local route to an action of the account controller.
+     *
+     * @param string $route Route relative to this module. An empty route selects {@see $defaultRoute}.
+     *
+     * @return array{AccountController<static>, string} The account controller and the requested action ID.
+     */
+    public function createController($route): array
+    {
+        $route = trim((string) $route, '/');
+
+        return [
+            Yii::createObject(AccountController::class, ['account', $this]),
+            $route === '' ? $this->defaultRoute : $route,
+        ];
+    }
 }

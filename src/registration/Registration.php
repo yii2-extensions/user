@@ -4,39 +4,32 @@ declare(strict_types=1);
 
 namespace yii2\extensions\user\registration;
 
-use PDO;
-use PDOException;
 use RuntimeException;
 use SensitiveParameter;
 use Throwable;
 use yii\base\InvalidConfigException;
 use yii\db\{Connection, Exception};
-use yii\db\sqlite\Schema;
+use yii2\extensions\user\confirmation\Confirmation;
+use yii2\extensions\user\storage\AccountStorage;
 
-use function filter_var;
 use function in_array;
 use function is_string;
-use function password_algos;
-use function password_hash;
-use function preg_match;
-use function str_contains;
-use function strlen;
-use function strtolower;
-use function trim;
-
-use const FILTER_VALIDATE_EMAIL;
 
 /**
- * Accepts pending registrations on a greenfield SQLite schema without creating authenticated sessions.
+ * Accepts pending registrations on a fresh account schema without creating authenticated sessions.
  */
 final readonly class Registration
 {
     /**
+     * Connects registration to optional confirmation on the same database writer.
+     *
      * @param Connection $db Connection configured by the host for account persistence.
+     * @param Confirmation|null $confirmation Optional confirmation service sharing the same connection.
      */
-    public function __construct(private Connection $db)
-    {
-    }
+    public function __construct(
+        private Connection $db,
+        private Confirmation|null $confirmation = null,
+    ) {}
 
     /**
      * Validates input, then saves a pending identity and account atomically.
@@ -48,37 +41,41 @@ final readonly class Registration
      * @param mixed $email Contact email address.
      * @param mixed $password New account password.
      *
-     * @throws InvalidConfigException if the host cannot enforce the preview's database or password requirements.
+     * @throws InvalidConfigException if the host cannot enforce the database or password requirements.
      * @throws RuntimeException if an account cannot be stored safely.
      *
      * @return bool Whether the submission is valid, including duplicates.
      */
     public function accept(mixed $username, mixed $email, #[SensitiveParameter] mixed $password): bool
     {
-        if (
-            !is_string($username) || preg_match('/\A[a-z0-9_]{3,32}\z/', $username) !== 1
-            || !is_string($email) || strlen($email) > 254
-            || !is_string($password) || strlen($password) < 15 || strlen($password) > 1024
-            || str_contains($password, "\0")
-        ) {
+        $email = Credentials::email($email);
+
+        if ($email === null || !Credentials::validUsername($username) || !Credentials::validPassword($password)) {
             return false;
         }
 
-        $email = strtolower(trim($email));
-
-        if (preg_match('/\A[!-~]+\z/', $email) !== 1 || filter_var($email, FILTER_VALIDATE_EMAIL) === false) {
-            return false;
-        }
-
-        if (!in_array('argon2id', password_algos(), true)) {
-            throw new InvalidConfigException(
-                'Account registration requires Argon2id support in PHP.',
-            );
-        }
-
-        $this->persist($username, $email, password_hash($password, 'argon2id'));
+        $this->persist($username, $email, Credentials::hash($password));
 
         return true;
+    }
+
+    /**
+     * Identifies a native duplicate-key result without parsing messages that may contain user data.
+     *
+     * @param Exception $error Database failure from the account insert.
+     * @param Connection $db Writer that defines the native error codes.
+     */
+    private static function duplicateKey(#[SensitiveParameter] Exception $error, Connection $db): bool
+    {
+        $driverCode = (int) ($error->errorInfo[1] ?? 0);
+
+        return match ($db->getDriverName()) {
+            'mysql' => $driverCode === 1062,
+            'pgsql' => ($error->errorInfo[0] ?? '') === '23505',
+            'sqlsrv' => in_array($driverCode, [2601, 2627], true),
+            'oci' => $driverCode === 1,
+            default => false,
+        };
     }
 
     /**
@@ -87,123 +84,77 @@ final readonly class Registration
      * @param string $username Validated account username.
      * @param string $email Normalized contact address.
      * @param string $hash New password digest.
+     *
+     * @throws InvalidConfigException if the account cannot be tied to its identity.
+     * @throws RuntimeException if the transaction cannot store the account safely.
      */
     private function persist(string $username, string $email, #[SensitiveParameter] string $hash): void
     {
         try {
-            $db = $this->storage();
-        } catch (PDOException|Exception) {
-            throw new RuntimeException(
-                'Unable to store the new account.',
-            );
-        }
+            $storage = new AccountStorage($this->db);
 
-        try {
-            $transaction = $this->db->beginTransaction();
-
-            try {
-                $inserted = (new AccountRecord())->insertOn(
-                    $db,
-                    [
-                        'id' => IdentityRecord::createIdentity($db),
-                        'username' => $username,
-                        'email' => $email,
-                        'password_hash' => $hash,
-                        'confirmed_at' => 0,
-                        'blocked_at' => 0,
-                    ],
-                );
-
-                if (!$inserted) {
-                    $transaction->rollBack();
-
-                    return;
-                }
-
-                $transaction->commit();
-            } catch (Throwable $failure) {
-                if ($transaction->getIsActive()) {
-                    $transaction->rollBack();
-                } elseif ($failure instanceof PDOException && $this->db->getTransaction() === null) {
-                    // Yii clears its transaction level before SQLite checks deferred constraints at COMMIT.
-                    $pdo = $db->getMasterPdo();
-
-                    if ($pdo->inTransaction()) {
-                        $pdo->rollBack();
-                    }
-                }
-
-                throw $failure;
+            if (!$storage->hasOwner(AccountRecord::tableName(), 'id', IdentityRecord::tableName(), false)) {
+                throw new InvalidConfigException('The account must reference its identity.');
             }
+
+            if (
+                !$storage->unique(AccountRecord::tableName(), 'username')
+                || !$storage->unique(AccountRecord::tableName(), 'email')
+            ) {
+                throw new RuntimeException('Require unique usernames and account emails.');
+            }
+
+            // Resolve identity metadata before two deferred SQLite transactions compete for their first write.
+            if ($storage->db->getDriverName() === 'sqlite') {
+                $storage->db->getTableSchema(IdentityRecord::tableName());
+            }
+
+            $token = $storage->transaction(function () use ($storage, $username, $email, $hash): string|false|null {
+                $id = IdentityRecord::createIdentity($storage->db);
+
+                try {
+                    $inserted = (new AccountRecord())->insertOn(
+                        $storage->db,
+                        [
+                            'id' => $id,
+                            'username' => $username,
+                            'email' => $email,
+                            'password_hash' => $hash,
+                            'confirmed_at' => 0,
+                            'blocked_at' => 0,
+                        ],
+                    );
+                } catch (Exception $failure) {
+                    if (!self::duplicateKey($failure, $storage->db)) {
+                        throw $failure;
+                    }
+
+                    return false;
+                }
+
+                return $inserted ? $this->confirmation?->issueForRegistration($this->db, $email) : false;
+            });
+
+            // PostgreSQL must roll back before a query can identify the conflicting value.
+            if (
+                $token === false
+                && !AccountRecord::find()
+                    ->where(['or', ['username' => $username], ['email' => $email]])
+                    ->exists($storage->db)
+            ) {
+                throw new RuntimeException('Unable to insert the account.');
+            }
+        } catch (InvalidConfigException $error) {
+            throw $error;
         } catch (Throwable) {
             // Driver messages and framework stack arguments can contain credentials.
             throw new RuntimeException(
                 'Unable to store the new account.',
             );
         }
-    }
 
-    /**
-     * Resolves the preview schema and verifies that SQLite enforces the account's identity relationship.
-     *
-     * @throws InvalidConfigException if the database is not a compatible greenfield schema.
-     * @throws Exception|PDOException if the connection or schema lookup fails.
-     *
-     * @return Connection The write connection sharing the host's PDO and its transaction.
-     */
-    private function storage(): Connection
-    {
-        $schema = $this->db->getSchema();
-
-        if (!$schema instanceof Schema) {
-            throw new InvalidConfigException(
-                'Preview registration requires SQLite.',
-            );
+        if (is_string($token)) {
+            $this->confirmation->deliver($email, $token);
         }
-
-        $pdo = $this->db->getMasterPdo();
-
-        if ($pdo->getAttribute(PDO::ATTR_ERRMODE) !== PDO::ERRMODE_EXCEPTION || $pdo->inTransaction()) {
-            throw new InvalidConfigException(
-                'Preview registration requires exception-mode PDO and its own transaction.',
-            );
-        }
-
-        $foreignKeys = $pdo->query(
-            <<<SQL
-            PRAGMA foreign_keys
-            SQL,
-        );
-
-        if ($foreignKeys === false || (int) $foreignKeys->fetchColumn() !== 1) {
-            throw new InvalidConfigException(
-                'Preview registration requires active SQLite foreign keys.',
-            );
-        }
-
-        $identity = $schema->getRawTableName(IdentityRecord::tableName());
-        $account = $schema->getRawTableName(AccountRecord::tableName());
-
-        foreach ($schema->getTableForeignKeys($account) as $constraint) {
-            if (
-                $constraint->columnNames === ['id']
-                && $constraint->foreignTableName === $identity
-                && $constraint->foreignColumnNames === ['id']
-            ) {
-                return new Connection(
-                    [
-                        'pdo' => $pdo,
-                        'tablePrefix' => $this->db->tablePrefix,
-                        'commandMap' => ['sqlite' => RegistrationCommand::class],
-                        'enableLogging' => $this->db->enableLogging,
-                        'enableProfiling' => $this->db->enableProfiling,
-                    ],
-                );
-            }
-        }
-
-        throw new InvalidConfigException(
-            'Preview registration requires an account-to-identity foreign key.',
-        );
     }
 }
