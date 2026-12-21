@@ -22,7 +22,7 @@ use yii2\extensions\user\session\AccountForm;
 ?>
 <h1><?= Html::encode($title) ?></h1>
 <?php if ($replace): ?>
-    <?= AccountForm::notice(Yii::t('app', 'You used a recovery code. You have five minutes to start replacing your lost authenticator.')) ?>
+    <?= AccountForm::notice(Yii::t('app', 'Start replacing your authenticator within five minutes of using your recovery code.')) ?>
 <?php endif; ?>
 <section class="ua-section">
     <h2><?= Html::encode(Yii::t('app', 'Two-step verification')) ?></h2>

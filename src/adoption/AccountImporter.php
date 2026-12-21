@@ -45,9 +45,7 @@ final readonly class AccountImporter
      * @param Connection $source Read-only connection to a frozen snapshot of the existing accounts.
      * @param Connection $target Dedicated target with the new migration already installed.
      */
-    public function __construct(private Connection $source, private Connection $target)
-    {
-    }
+    public function __construct(private Connection $source, private Connection $target) {}
 
     /**
      * Validates the snapshot again and inserts the complete set under one target transaction.

@@ -29,8 +29,7 @@ final readonly class AccountIdentity implements IdentityInterface
         private int|string $id,
         #[SensitiveParameter]
         private string $authKey,
-    ) {
-    }
+    ) {}
 
     /**
      * Builds the common identity query for confirmed, unblocked accounts.

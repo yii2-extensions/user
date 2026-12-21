@@ -22,8 +22,7 @@ final class StaffAccess implements CheckAccessInterface
         private readonly int|string $actor,
         private readonly int|string $target,
         public array $grants = [],
-    ) {
-    }
+    ) {}
 
     /**
      * Checks all subject-specific permissions against the supplied account ID.

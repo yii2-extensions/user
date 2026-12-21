@@ -42,10 +42,11 @@ PDO driver and require separate runs.
 Test classes declare their groups with `#[Group(...)]` attributes. Each portable class carries `database` and the driver
 group named by the `YII_USER_TEST_DRIVER` constant, which `tests/bootstrap.php` derives from `YII_USER_TEST_DSN`
 (`sqlite` when the DSN is unset). Use the driver column below as the group, for example
-`composer test -- --group pgsql`. A driver group that does not match the DSN selects no portable case, so the run fails
+`composer test -- --group pgsql`. A server driver group that does not match the DSN selects no case, so the run fails
 with an empty suite. `RegistrationSqliteTest` and `ConfirmationSqliteTest` simulate storage failures with SQLite
 triggers and deferred constraints. They carry only the `sqlite` group and always use a private in-memory SQLite
-database. Leave the DSN unset and run `composer test` to run every case on SQLite.
+database. With a server DSN, `--group sqlite` therefore still runs these two classes and passes without confirming
+that the group matches the DSN. Leave the DSN unset and run `composer test` to run every case on SQLite.
 
 The main build targets SQLite on PHP 8.3, 8.4, 8.5 and 8.6. The MySQL, MariaDB, PostgreSQL, SQL Server and Oracle
 workflows each call the shared Yii database workflow on PHP 8.3, 8.5 and 8.6. Each job provisions a disposable service

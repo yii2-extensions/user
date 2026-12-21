@@ -163,12 +163,58 @@ final readonly class AccountStorage
 
         if ($schema instanceof ConstraintFinderInterface) {
             foreach ($schema->getTableIndexes($table) as $index) {
-                if ($index->isUnique && $index->columnNames === [$column]) {
+                if (
+                    $index->isUnique && $index->columnNames === [$column]
+                    && !$this->conditional($table, (string) $index->name)
+                ) {
                     return true;
                 }
             }
         }
 
         return false;
+    }
+
+    /**
+     * Detects a PostgreSQL partial index or a SQL Server filtered index, which Yii reports as an ordinary unique index.
+     *
+     * @param string $table Raw table name that owns the index.
+     * @param string $index Index name reported by the schema.
+     *
+     * @return bool Whether the index covers only the rows matching a predicate. Always `false` on other drivers.
+     */
+    private function conditional(string $table, string $index): bool
+    {
+        $owner = $this->db->getSchema()->getTableSchema($table);
+
+        $sql = match ($this->db->getDriverName()) {
+            'pgsql' => <<<SQL
+                SELECT 1
+                FROM pg_index i
+                JOIN pg_class c ON c.oid = i.indexrelid
+                JOIN pg_class t ON t.oid = i.indrelid
+                JOIN pg_namespace n ON n.oid = t.relnamespace
+                WHERE c.relname = :index AND t.relname = :table AND n.nspname = :schema AND i.indpred IS NOT NULL
+                SQL,
+            'sqlsrv' => <<<SQL
+                SELECT 1
+                FROM sys.indexes i
+                JOIN sys.objects t ON t.object_id = i.object_id
+                WHERE i.name = :index AND t.name = :table AND SCHEMA_NAME(t.schema_id) = :schema AND i.has_filter = 1
+                SQL,
+            default => null,
+        };
+
+        if ($sql === null || $owner === null) {
+            return false;
+        }
+
+        $params = [
+            ':index' => $index,
+            ':table' => $owner->name,
+            ':schema' => $owner->schemaName ?? $this->db->getSchema()->defaultSchema,
+        ];
+
+        return $this->db->createCommand($sql, $params)->queryScalar() !== false;
     }
 }

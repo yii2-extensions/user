@@ -9,7 +9,7 @@ use yii2\extensions\user\session\AccountForm;
 
 /**
  * @var string $actionUrl Profile update route.
- * @var array<string, string|null> $fields Saved public fields.
+ * @var array<string, string|null> $fields Saved public fields, overlaid with a rejected submission.
  * @var bool $invalid Whether validation failed.
  * @var bool $receipt Whether the profile was saved.
  * @var string $securityUrl Account security route.

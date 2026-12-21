@@ -30,8 +30,10 @@ final class SecurityAction extends AccountAction
         $enabled = AccountFactors::enrolled($db, $owner) ?? throw new UnauthorizedHttpException();
         $device = $module->authenticator;
         $session = $this->factorSession();
-        $replace = $device !== null && $enabled && (new AccountFactors($db, $device))->canReplace($owner, $session->recovery());
-        $pending = $session->setup() !== null;
+        $factors = $device !== null ? new AccountFactors($db, $device) : null;
+        $replace = $enabled && $factors?->canReplace($owner, $session->recovery()) === true;
+        // An expired ticket cannot continue: the setup route would clear it and redirect back here.
+        $pending = $factors?->provisioning($owner, $session->setup()) !== null;
         $canManage = $device !== null && $enabled;
         $remaining = $enabled
             ? (int) RecoveryCode::find()->where(['account_id' => $owner->getId()])->count('*', RegistrationCommand::connectionFor($db))
