@@ -62,12 +62,20 @@ final class ConcurrentProof
                 $output = $file === false ? false : fopen($file, 'r');
 
                 if ($file === false || $output === false) {
+                    if ($file !== false) {
+                        unlink($file);
+                    }
+
                     throw new RuntimeException(
                         'The concurrent fixture requires a writable temporary directory.',
                     );
                 }
 
-                $files[] = [$file, $output];
+                $files[] = [
+                    $file,
+                    $output,
+                ];
+
                 $descriptor = [
                     ['pipe', 'r'],
                     ['file', $file, 'w'],
