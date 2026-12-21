@@ -33,7 +33,9 @@ final readonly class AccountFactors
      * @param Connection $db Writer of the current application.
      * @param Authenticator $device Host's authenticator key ring and clock.
      */
-    public function __construct(private Connection $db, private Authenticator $device) {}
+    public function __construct(private Connection $db, private Authenticator $device)
+    {
+    }
 
     /**
      * Activates a fresh seed only after a recent password check and proof from the new device.
