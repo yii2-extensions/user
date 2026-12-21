@@ -335,7 +335,8 @@ final readonly class AccountImporter
     {
         return is_string($hash)
             && in_array(
-                password_get_info($hash)['algoName'], ['argon2i', 'argon2id'],
+                password_get_info($hash)['algoName'],
+                ['argon2i', 'argon2id'],
                 true,
             )
             && preg_match(
