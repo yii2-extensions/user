@@ -22,6 +22,7 @@ use function intdiv;
 use function is_string;
 use function preg_match;
 use function random_bytes;
+use function random_int;
 use function sodium_crypto_aead_xchacha20poly1305_ietf_decrypt;
 use function sodium_crypto_aead_xchacha20poly1305_ietf_encrypt;
 use function strlen;
@@ -77,10 +78,19 @@ final readonly class Authenticator
 
     /**
      * Generates an independent Base32 secret with 160 bits of entropy.
+     *
+     * Draws each symbol directly instead of encoding random bytes: the tracing JIT of PHP 8.3 miscompiles the Base32
+     * encoder of `paragonie/constant_time_encoding` and occasionally returns a malformed seed.
      */
     public function generate(): string
     {
-        return TOTP::generate($this->clock, 20)->getSecret();
+        $secret = '';
+
+        for ($i = 0; $i < 32; ++$i) {
+            $secret .= 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'[random_int(0, 31)];
+        }
+
+        return $secret;
     }
 
     /**
