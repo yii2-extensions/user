@@ -1,10 +1,10 @@
 # Configure accounts
 
-[Install the schema](installation.md) and [mount the module](../README.md#mount-the-module) before enabling features.
-The examples use `account` as the module ID. Replace it in routes and configured mail URLs if you choose another ID.
-Each endpoint is an action of the module's `AccountController` and answers at `<module ID>/<action ID>`, for example
-`account/login`. The controller applies Yii's standard CSRF validation and allows only `POST` for `logout`, only `GET`
-for `admin` and `security`, and `GET` or `POST` elsewhere.
+[Install the schema](installation.md) and [mount the module](../README.md#usage) before enabling features. The examples
+use `account` as the module ID. Replace it in routes and configured mail URLs if you choose another ID. Each endpoint is
+an action of the module's `AccountController` and answers at `<module ID>/<action ID>`, for example `account/login`. The
+controller applies Yii's standard CSRF validation and allows only `POST` for `logout`, only `GET` for `admin` and
+`security`, and `GET` or `POST` elsewhere.
 
 ## Admission and sessions
 

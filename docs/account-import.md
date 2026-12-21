@@ -1,4 +1,4 @@
-# Importing existing accounts
+# Account import guide
 
 Use `AccountImporter` to copy eligible accounts into a new Yii 2.0.56+ or Yii 22.0 installation. It reads a snapshot and
 leaves the original schema untouched. Keep a restorable backup and rehearse the switch offline. Configure the new

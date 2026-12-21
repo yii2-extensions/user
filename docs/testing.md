@@ -2,7 +2,7 @@
 
 This package provides [Composer](https://getcomposer.org/) scripts for local validation.
 
-Tool references for development and CI follow.
+Tool references:
 
 - [actionlint](https://github.com/rhysd/actionlint) validates GitHub Actions workflows.
 - [codespell](https://github.com/codespell-project/codespell) checks spelling.
@@ -50,9 +50,8 @@ the group matches the DSN. Leave the DSN unset and run `composer test` to run ev
 
 The main build targets SQLite on PHP 8.3, 8.4, 8.5 and 8.6. The MySQL, MariaDB, PostgreSQL, SQL Server and Oracle
 workflows each call the shared Yii database workflow on PHP 8.3, 8.5 and 8.6. Each job provisions a disposable service
-and selects its driver group. The PHP 8.6 jobs are required like the others; see [PHP 8.6](#php-86). Every build,
-PHPStan, ECS and dependency-check job runs once with `yiisoft/yii2` 2.0.56 and once with 22.0.x-dev, selected with
-`composer require yiisoft/yii2:<version>` or `composer update --with`. Locally,
+and selects its driver group. Every build, PHPStan, ECS and dependency-check job runs once with `yiisoft/yii2` 2.0.56
+and once with 22.0.x-dev, selected with `composer require yiisoft/yii2:<version>` or `composer update --with`. Locally,
 `composer update --with yiisoft/yii2:2.0.56` selects Yii 2.0, which installs its Bower assets from the Asset Packagist
 repository declared in `composer.json`.
 
@@ -76,44 +75,25 @@ Composer 2.11.4 executable. Separately, `require-dev` sets a floor of 2.11.4 for
 Foxy. After a local resolution, use `composer why composer/composer` and `composer audit` to inspect the development
 dependencies.
 
-## Local verification
-
-This revision passed the complete suite on SQLite with PHP 8.6.0, once with `yiisoft/yii2` 2.0.56 and once with
-22.0.x-dev. The MySQL, MariaDB, PostgreSQL, SQL Server and Oracle groups run in the hosted database workflows; run them
-locally as described in [Database testing](#database-testing) before relying on a change to the portable cases. Without
-a committed lock, a clean checkout resolves the current PHPUnit 12.5 release and Yii revision. Hosted jobs can use
-different runners or newer service images.
-
-## PHP 8.6
-
-Yii 2.0.56 requires HTML Purifier `^4.17` and Yii 22.0 requires `^4.19`. Version 4.19.1 declares PHP support through
-8.5. The test, database, ECS, PHPStan and dependency-check jobs therefore resolve PHP 8.6 dependencies with the
-following Composer option. The shared workflows offer no non-blocking mode, so a failing PHP 8.6 job fails the workflow
-like any other version. Use the same option for a local PHP 8.6 checkout.
-
-```shell
-composer update --ignore-platform-req=php+
-composer test
-composer check-platform-reqs
-```
-
-The option skips PHP upper bounds for this resolution. Composer still checks PHP minimums and required extensions.
-Expect `check-platform-reqs` to report the HTML Purifier constraint until upstream support changes. Keep the normal
-Composer checks on the other PHP versions.
-
 ## Repository quality checks
 
-The shared [Yii framework quality workflow](https://github.com/yii2-framework/actions) runs actionlint, codespell,
-EditorConfig Checker, markdownlint-cli2, Prettier and yamllint. The [quality caller](../.github/workflows/quality.yml)
-pins the revision. Each action uses its own default configuration.
+CI runs actionlint, codespell, EditorConfig Checker, markdownlint-cli2, Prettier and yamllint through the shared
+[yii2-framework/actions](https://github.com/yii2-framework/actions) quality workflow, at the version pinned in
+`.github/workflows/quality.yml`. Each tool uses the default configuration stored beside its action in that repository.
 
-`.editorconfig` sets the charset, line endings, indentation and whitespace rules. The pinned
-[Prettier configuration](https://github.com/yii2-framework/actions/blob/4bd25373aa13fc03cc8407d4c2d6c125e51c5e37/actions/prettier/quality.json)
-wraps Markdown prose at 120 columns (`proseWrap: always`) and preserves line breaks in `CHANGELOG.md`. Use a local copy
-of that configuration and put actionlint and ShellCheck on `PATH`.
+`.editorconfig` covers charset, line endings, indentation and trailing whitespace only. Prettier takes the remaining
+rules from the shared
+[`actions/prettier/quality.json`](https://github.com/yii2-framework/actions/blob/main/actions/prettier/quality.json):
+Markdown wraps prose at 120 columns (`proseWrap: always`), and `CHANGELOG.md` keeps its line breaks. To check formatting
+before pushing, pass a copy of that file to Prettier.
 
-```shell
+```bash
 prettier --check --config /path/to/quality.json '**/*.md' '**/*.{yml,yaml}'
+```
+
+Make actionlint and ShellCheck available on `PATH` to lint workflows locally.
+
+```bash
 composer actionlint
 ```
 
@@ -123,10 +103,9 @@ Run `composer phpstan` to analyze `src/` at level 5 using the Yii extension and 
 
 ## Unit tests (PHPUnit)
 
-For PHP 8.3–8.5 use a clean checkout with the [runtime requirements](installation.md), PDO SQLite, a writable temporary
+Use a clean checkout with the [runtime requirements](installation.md#requirements), PDO SQLite, a writable temporary
 directory and PHP CLI subprocesses enabled. The default suite creates disposable in-memory databases. Concurrent tests
-use a private SQLite file shared by two processes. Mail goes to a synthetic mailbox. For PHP 8.6 use the
-[PHP 8.6 setup](#php-86).
+use a private SQLite file shared by two processes. Mail goes to a synthetic mailbox.
 
 ```shell
 composer install
@@ -151,9 +130,8 @@ JavaScript disabled. Review staff visibility and use a disposable target to chec
 
 ## Workflow security checks
 
-The shared [PHP Forge security workflow](https://github.com/php-forge/actions) runs Zizmor and conditionally runs
-Gitleaks. The Gitleaks step requires the `GITLEAKS_LICENSE` secret and uses its default rules. See the pinned
-[security caller](../.github/workflows/security.yml).
+CI runs zizmor and Gitleaks through the shared security workflow. Gitleaks uses its default rules. The Gitleaks scan
+requires `GITLEAKS_LICENSE` in the workflow.
 
 ## Passing extra arguments
 

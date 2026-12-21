@@ -1,0 +1,57 @@
+<!-- Mobile version - Single column -->
+<svg viewBox="0 0 620 620" width="100%" height="580" xmlns="http://www.w3.org/2000/svg">
+    <style>
+        text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+        .box-bg { fill: #e6f4ea; stroke: #a7cdb3; stroke-width: 1; }
+        .title { font-weight: 700; font-size: 14px; fill: #1a202c; }
+        .content { font-size: 11px; fill: #4a5568; }
+    </style>
+
+    <g>
+        <rect class="box-bg" x="16" y="16" width="588" height="84" rx="6"/>
+        <rect x="16" y="16" width="4" height="84" fill="#1f883d"/>
+        <text class="title" x="32" y="42">Registration and confirmation</text>
+        <text class="content" x="32" y="66">Atomic registration with neutral receipts for duplicates</text>
+        <text class="content" x="32" y="84">Email proof before the first sign-in</text>
+    </g>
+
+    <g>
+        <rect class="box-bg" x="16" y="116" width="588" height="84" rx="6"/>
+        <rect x="16" y="116" width="4" height="84" fill="#1f883d"/>
+        <text class="title" x="32" y="142">Sign-in and recovery</text>
+        <text class="content" x="32" y="166">Argon2id passwords behind a host admission policy</text>
+        <text class="content" x="32" y="184">Reset links rotate the session key</text>
+    </g>
+
+    <g>
+        <rect class="box-bg" x="16" y="216" width="588" height="84" rx="6"/>
+        <rect x="16" y="216" width="4" height="84" fill="#1f883d"/>
+        <text class="title" x="32" y="242">Two-step verification</text>
+        <text class="content" x="32" y="266">TOTP authenticator with encrypted seeds</text>
+        <text class="content" x="32" y="284">Eight single-use recovery codes</text>
+    </g>
+
+    <g>
+        <rect class="box-bg" x="16" y="316" width="588" height="84" rx="6"/>
+        <rect x="16" y="316" width="4" height="84" fill="#1f883d"/>
+        <text class="title" x="32" y="342">Staff controls</text>
+        <text class="content" x="32" y="366">Block, unblock and reset through Yii RBAC</text>
+        <text class="content" x="32" y="384">Every change rechecks the operator’s password</text>
+    </g>
+
+    <g>
+        <rect class="box-bg" x="16" y="416" width="588" height="84" rx="6"/>
+        <rect x="16" y="416" width="4" height="84" fill="#1f883d"/>
+        <text class="title" x="32" y="442">Account import</text>
+        <text class="content" x="32" y="466">Adopt existing accounts with their IDs and hashes</text>
+        <text class="content" x="32" y="484">One transaction into a separate, empty schema</text>
+    </g>
+
+    <g>
+        <rect class="box-bg" x="16" y="516" width="588" height="84" rx="6"/>
+        <rect x="16" y="516" width="4" height="84" fill="#1f883d"/>
+        <text class="title" x="32" y="542">PHP 8.3+</text>
+        <text class="content" x="32" y="566">Supports Yii 2.0.56 and Yii 22.0</text>
+        <text class="content" x="32" y="584">SQLite, MySQL, MariaDB, PostgreSQL, SQL Server and Oracle</text>
+    </g>
+</svg>
