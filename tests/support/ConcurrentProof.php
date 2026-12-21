@@ -121,8 +121,13 @@ final class ConcurrentProof
                     fclose($pipe);
                 }
 
-                // Reaping waits for the worker to exit, so stop one that never reported its outcome.
-                if (!$finished && proc_get_status($process)['running']) {
+                // Reaping waits for the worker to exit. Give a worker that reported its outcome the rest of the
+                // deadline to shut down, then stop whichever is still running.
+                while ($finished && proc_get_status($process)['running'] && microtime(true) < $deadline) {
+                    usleep(1000);
+                }
+
+                if (proc_get_status($process)['running']) {
                     proc_terminate($process, 9);
                 }
 
