@@ -184,8 +184,8 @@ mkdir -p -m 700 config/keys
 php -r 'umask(0077); $k = "config/keys/totp-primary.key"; fwrite(fopen($k, "x"), random_bytes(32)) || unlink($k) && exit(1);'
 ```
 
-Only the account that runs these commands can read the key, so run them as the account that runs PHP or give it the
-files.
+Only the account that runs these commands can enter the directory and read the key. Run them as the account that runs
+PHP, or give that account both: reading the key also needs access to `config/keys/`.
 
 To rotate, generate `config/keys/totp-2027-01.key` the same way, add it under a new ID and select it as active. Keep the
 previous key in the ring: each enrolled seed is rewrapped with the active key the next time its owner proves a code.
