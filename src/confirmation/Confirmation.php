@@ -34,7 +34,7 @@ final readonly class Confirmation
      *
      * @param Connection $db Host connection to the account database.
      * @param ConfirmationDelivery $delivery Host's mail transport.
-     * @param string $confirmationUrl Absolute HTTPS endpoint from trusted configuration.
+     * @param string $confirmationUrl Absolute endpoint from trusted configuration, HTTPS unless the host is loopback.
      */
     public function __construct(
         private Connection $db,

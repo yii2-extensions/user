@@ -114,6 +114,7 @@ use yii2\extensions\user\session\AccountIdentity;
 
 // These paths assume pretty URLs, enabled below. Without them, point each link at the query route instead,
 // for example 'https://accounts.example.com/index.php?r=account%2Fconfirm'.
+// Links require HTTPS. Only 'localhost', '127.0.0.1' and '[::1]' also accept HTTP, for local development.
 $site = 'https://accounts.example.com/account';
 
 return [
@@ -129,12 +130,12 @@ return [
             // Each sender builds its link from this trusted URL, never from the request host.
             'passwordReset' => new LinkSender("{$site}/reset", new AccountMail('Reset your password')),
             'emailChange' => new LinkSender("{$site}/verify-email", new AccountMail('Verify your new email address')),
-            // A 32-byte key from the secret store encrypts every authenticator seed.
+            // A 32-byte key file outside version control encrypts every authenticator seed.
             // Losing it locks enrolled accounts out.
             'authenticator' => new Authenticator(
                 'Example',
                 'primary',
-                ['primary' => base64_decode((string) getenv('ACCOUNTS_TOTP_KEY'), true)],
+                ['primary' => file_get_contents(__DIR__ . '/keys/totp-primary.key')],
             ),
             'enableProfile' => true,
             // The directory also needs the accounts.* permissions in the application's RBAC.
@@ -162,6 +163,13 @@ return [
 
 ```bash
 php yii migrate --migrationPath=@yii/rbac/migrations
+```
+
+Generate the authenticator key once, before the first request, and keep `config/keys/` out of version control:
+
+```bash
+mkdir -p config/keys
+php -r 'fwrite(fopen("config/keys/totp-primary.key", "x"), random_bytes(32));'
 ```
 
 What that configuration does, route by route:

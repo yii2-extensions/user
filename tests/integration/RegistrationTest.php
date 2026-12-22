@@ -4,15 +4,20 @@ declare(strict_types=1);
 
 namespace yii2\extensions\user\tests\integration;
 
-use PHPUnit\Framework\Attributes\{Group, TestWith};
+use PHPUnit\Framework\Attributes\{DataProviderExternal, Group};
 use RuntimeException;
-use yii\base\{Event, InvalidConfigException, ModelEvent};
+use yii\base\{Event, InvalidArgumentException, InvalidConfigException, ModelEvent};
 use yii\db\{Exception, Query};
+use yii2\extensions\user\confirmation\Confirmation;
 use yii2\extensions\user\registration\{AccountRecord, Registration, RegistrationCommand};
-use yii2\extensions\user\tests\support\DatabaseTestCase;
+use yii2\extensions\user\storage\Row;
+use yii2\extensions\user\tests\provider\RegistrationProvider;
+use yii2\extensions\user\tests\support\{DatabaseTestCase, Mailbox};
 
 /**
  * Integration tests for {@see Registration} on the migrated schema of the selected engine.
+ *
+ * {@see RegistrationProvider} for test case data providers.
  */
 #[Group('database')]
 #[Group(YII_USER_TEST_DRIVER)]
@@ -21,12 +26,7 @@ final class RegistrationTest extends DatabaseTestCase
     /**
      * @param list<int|string> $errorInfo Native error information reported for the rejected account insert.
      */
-    #[TestWith(['mysql', ['23000', 1062, 'Duplicate entry']])]
-    #[TestWith(['mysql', ['23000', '1062', 'Duplicate entry']])]
-    #[TestWith(['pgsql', ['23505', 7, 'ERROR: duplicate key value violates unique constraint']])]
-    #[TestWith(['sqlsrv', ['23000', 2601, 'Cannot insert duplicate key row']])]
-    #[TestWith(['sqlsrv', ['23000', 2627, 'Violation of UNIQUE KEY constraint']])]
-    #[TestWith(['oci', ['HY000', 1, 'ORA-00001: unique constraint violated']])]
+    #[DataProviderExternal(RegistrationProvider::class, 'duplicateKeyErrors')]
     public function testAcceptDuplicateReportedByTheDriverAndRollBackTheIdentity(string $driver, array $errorInfo): void
     {
         $registration = new Registration($this->db);
@@ -82,6 +82,68 @@ final class RegistrationTest extends DatabaseTestCase
         );
     }
 
+    public function testCreateConfirmedAccountWithoutIssuingALink(): void
+    {
+        $mail = new Mailbox();
+
+        $registration = new Registration(
+            $this->db,
+            new Confirmation($this->db, $mail, 'https://accounts.example.test/people/confirm'),
+        );
+
+        $before = time();
+        $id = $registration->createConfirmed('test_person', 'Person@Example.test', self::PASSWORD);
+
+        self::assertNotNull(
+            $id,
+            'A new account must return its ID.',
+        );
+
+        $row = $this->rows('account')->where(['id' => $id])->one($this->db);
+
+        self::assertIsArray(
+            $row,
+            'The returned ID must identify the stored account.',
+        );
+        self::assertSame(
+            'person@example.test',
+            Row::string($row, 'email'),
+            'The stored email must be canonical.',
+        );
+        self::assertGreaterThanOrEqual(
+            $before,
+            Row::int($row, 'confirmed_at'),
+            'The mailbox must be confirmed at creation.',
+        );
+        self::assertSame(
+            [],
+            $mail->messages,
+            'A confirmed account must receive no link.',
+        );
+        self::assertSame(
+            0,
+            (int) $this->rows('account_confirmation')->count('*', $this->db),
+            'A confirmed account must have no pending proof.',
+        );
+    }
+
+    #[DataProviderExternal(RegistrationProvider::class, 'takenIdentifiers')]
+    public function testCreateConfirmedReturnsNullForATakenIdentifier(string $username, string $email): void
+    {
+        $registration = new Registration($this->db);
+
+        self::assertNotNull(
+            $registration->createConfirmed('test_person', 'person@example.test', self::PASSWORD),
+            'The first account must be created.',
+        );
+        self::assertNull(
+            $registration->createConfirmed($username, $email, self::PASSWORD),
+            'A taken identifier must not return an ID.',
+        );
+
+        $this->assertRowCounts(1);
+    }
+
     public function testProtectSqlInDatabaseExceptionsWithLoggingAndProfilingDisabled(): void
     {
         $id = $this
@@ -135,12 +197,7 @@ final class RegistrationTest extends DatabaseTestCase
         }
     }
 
-    #[TestWith(['ab', 'person@example.test', 'synthetic registration phrase'])]
-    #[TestWith(['Test_Person', 'person@example.test', 'synthetic registration phrase'])]
-    #[TestWith(['test_person', 'person.example.test', 'synthetic registration phrase'])]
-    #[TestWith(['test_person', null, 'synthetic registration phrase'])]
-    #[TestWith(['test_person', 'person@example.test', 'short phrase'])]
-    #[TestWith(['test_person', 'person@example.test', null])]
+    #[DataProviderExternal(RegistrationProvider::class, 'invalidSubmissions')]
     public function testRejectInvalidSubmissionWithoutStoringAnAccount(
         mixed $username,
         mixed $email,
@@ -269,6 +326,24 @@ final class RegistrationTest extends DatabaseTestCase
         );
     }
 
+    #[DataProviderExternal(RegistrationProvider::class, 'invalidConfirmedAccounts')]
+    public function testThrowInvalidArgumentExceptionForInvalidConfirmedAccount(
+        string $username,
+        string $email,
+        string $password,
+    ): void {
+        try {
+            $this->expectException(InvalidArgumentException::class);
+            $this->expectExceptionMessage(
+                'Provide a valid username, email and password.',
+            );
+
+            (new Registration($this->db))->createConfirmed($username, $email, $password);
+        } finally {
+            $this->assertRowCounts(0);
+        }
+    }
+
     public function testThrowInvalidConfigExceptionWhenTheHostOwnsTheTransaction(): void
     {
         $transaction = $this->db->beginTransaction();
@@ -391,13 +466,7 @@ final class RegistrationTest extends DatabaseTestCase
     /**
      * @param list<int|string> $errorInfo Native error information reported for the rejected account insert.
      */
-    #[TestWith(['mysql', ['40001', 1213, 'Deadlock found when trying to get lock']])]
-    #[TestWith(['mysql', []])]
-    #[TestWith(['pgsql', ['23503', 7, 'ERROR: insert or update violates foreign key constraint']])]
-    #[TestWith(['sqlsrv', ['40001', 1205, 'Transaction was deadlocked']])]
-    #[TestWith(['oci', ['HY000', 60, 'ORA-00060: deadlock detected']])]
-    #[TestWith(['oci', ['HY000']])]
-    #[TestWith(['sqlite', ['23000', 19, 'UNIQUE constraint failed']])]
+    #[DataProviderExternal(RegistrationProvider::class, 'otherDriverErrors')]
     public function testThrowRuntimeExceptionWhenTheDriverReportsAnotherFailureForATakenUsername(
         string $driver,
         array $errorInfo,

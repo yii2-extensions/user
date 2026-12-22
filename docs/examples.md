@@ -176,20 +176,21 @@ foreach (['accounts.block', 'accounts.unblock', 'accounts.reset'] as $name) {
 
 ## Provision and rotate the authenticator key
 
-Generate one random 32-byte key per deployment and keep it in the secret store. The same key must reach every worker and
-every restore.
+Generate one random 32-byte key per deployment and keep it in a file outside version control. The same file must reach
+every worker and every restore. Mode `x` refuses to overwrite an existing key.
 
 ```bash
-php -r 'echo base64_encode(random_bytes(32)), PHP_EOL;'
+mkdir -p config/keys
+php -r 'fwrite(fopen("config/keys/totp-primary.key", "x"), random_bytes(32));'
 ```
 
-To rotate, add the new key under a new ID and select it as active. Keep the previous key in the ring: each enrolled seed
-is rewrapped with the active key the next time its owner proves a code.
+To rotate, generate `config/keys/totp-2027-01.key` the same way, add it under a new ID and select it as active. Keep the
+previous key in the ring: each enrolled seed is rewrapped with the active key the next time its owner proves a code.
 
 ```php
 use yii2\extensions\user\factor\Authenticator;
 
-$key = static fn(string $name): string => base64_decode((string) getenv($name), true);
+$key = static fn(string $id): string|false => file_get_contents(__DIR__ . "/keys/totp-{$id}.key");
 
 return [
     'authenticator' => new Authenticator(
@@ -197,9 +198,9 @@ return [
         // New seeds and rewrapped seeds use this key.
         '2027-01',
         [
-            '2027-01' => $key('ACCOUNTS_TOTP_KEY_2027'),
+            '2027-01' => $key('2027-01'),
             // Still needed to open the seeds that have not been rewrapped. Removing it locks those accounts out.
-            'primary' => $key('ACCOUNTS_TOTP_KEY'),
+            'primary' => $key('primary'),
         ],
     ),
 ];

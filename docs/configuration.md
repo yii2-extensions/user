@@ -62,8 +62,10 @@ public function send(string $email, #[\SensitiveParameter] string $url): void
 ```
 
 Use trusted, absolute HTTPS URLs. A Yii query route such as
-`https://accounts.example.test/index.php?r=account%2Fconfirm` also works. Omit credentials, fragments and the token. The
-host supplies `$confirmationMail`, `$resetMail` and `$changeMail`. Merge these settings into the module definition.
+`https://accounts.example.test/index.php?r=account%2Fconfirm` also works. For local development only, the hosts
+`localhost`, `127.0.0.1` and `[::1]` accept `http`, with any port; anything reachable from another machine needs HTTPS.
+Omit credentials, fragments and the token. The host supplies `$confirmationMail`, `$resetMail` and `$changeMail`. Merge
+these settings into the module definition.
 
 ```php
 use yii2\extensions\user\link\LinkSender;
@@ -100,14 +102,21 @@ Resetting a password retains the enrolled authenticator. The profile's public em
 
 ## Authenticator and recovery
 
-Provision an independent random 32-byte encryption key in the host secret store. Keep the same keys across workers,
-deployments and restores. This example expects a Base64-encoded value from that store. Never generate a fresh deployment
-key during request handling.
+Provision an independent random 32-byte encryption key in a file that only the application can read. Exclude the
+directory from version control and never place it under the web root. Mode `x` refuses to overwrite an existing key.
+
+```bash
+mkdir -p config/keys
+php -r 'fwrite(fopen("config/keys/totp-primary.key", "x"), random_bytes(32));'
+```
+
+Keep the same keys across workers, deployments and restores. Never generate a fresh deployment key during request
+handling. This example reads the raw bytes from a configuration file in `config/`.
 
 ```php
 use yii2\extensions\user\factor\Authenticator;
 
-$key = base64_decode((string) getenv('ACCOUNTS_TOTP_KEY'), true);
+$key = file_get_contents(__DIR__ . '/keys/totp-primary.key');
 
 return [
     'authenticator' => new Authenticator('Example', 'primary', ['primary' => $key]),

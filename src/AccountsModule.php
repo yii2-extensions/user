@@ -31,7 +31,7 @@ final class AccountsModule extends Module
      */
     public ConfirmationDelivery|null $confirmationDelivery = null;
     /**
-     * Absolute HTTPS URL of the mounted confirm action, supplied by the host.
+     * Absolute HTTPS URL of the mounted confirm action, or an HTTP URL on a loopback host during development.
      */
     public string|null $confirmationUrl = null;
     /**

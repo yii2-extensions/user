@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace yii2\extensions\user\tests\integration;
 
-use PHPUnit\Framework\Attributes\{Group, TestWith};
+use PHPUnit\Framework\Attributes\{DataProviderExternal, Group, TestWith};
 use Yii;
 use yii\base\InvalidConfigException;
 use yii\db\{Connection, Query};
@@ -12,6 +12,7 @@ use yii\log\{Logger, Target};
 use yii2\extensions\user\confirmation\{Confirmation, ConfirmationRecord};
 use yii2\extensions\user\registration\{Registration, RegistrationCommand};
 use yii2\extensions\user\storage\AccountStorage;
+use yii2\extensions\user\tests\provider\ConfirmationProvider;
 use yii2\extensions\user\tests\support\ConfirmationTestCase;
 
 use function is_int;
@@ -19,6 +20,8 @@ use function is_string;
 
 /**
  * Integration tests for {@see Confirmation} on the migrated schema with an in-memory delivery adapter.
+ *
+ * {@see ConfirmationProvider} for test case data providers.
  */
 #[Group('database')]
 #[Group(YII_USER_TEST_DRIVER)]
@@ -467,10 +470,7 @@ final class ConfirmationTest extends ConfirmationTestCase
         );
     }
 
-    #[TestWith([null])]
-    #[TestWith([['token']])]
-    #[TestWith(['0123456789abcdef'])]
-    #[TestWith(['ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789'])]
+    #[DataProviderExternal(ConfirmationProvider::class, 'malformedTokens')]
     public function testRejectMalformedTokenWithoutTouchingStorage(mixed $token): void
     {
         $this->register();

@@ -4,14 +4,17 @@ declare(strict_types=1);
 
 namespace yii2\extensions\user\tests\integration;
 
-use PHPUnit\Framework\Attributes\{Group, TestWith};
+use PHPUnit\Framework\Attributes\{DataProviderExternal, Group, TestWith};
 use PHPUnit\Framework\TestCase;
 use yii\base\{InvalidArgumentException, InvalidConfigException};
 use yii2\extensions\user\factor\Authenticator;
+use yii2\extensions\user\tests\provider\AuthenticatorProvider;
 use yii2\extensions\user\tests\support\FactorClock;
 
 /**
  * Unit tests for {@see Authenticator} validating its key ring, sealed envelopes and provisioning input.
+ *
+ * {@see AuthenticatorProvider} for test case data providers.
  */
 #[Group(YII_USER_TEST_DRIVER)]
 final class AuthenticatorTest extends TestCase
@@ -197,13 +200,7 @@ final class AuthenticatorTest extends TestCase
         $device->image($secret, $username);
     }
 
-    #[TestWith([''])]
-    #[TestWith(['   '])]
-    #[TestWith(['Example: accounts'])]
-    #[TestWith(['Example%20accounts'])]
-    #[TestWith(["Example\naccounts"])]
-    #[TestWith(["Example\x7f"])]
-    #[TestWith(['iiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii'])]
+    #[DataProviderExternal(AuthenticatorProvider::class, 'invalidIssuers')]
     public function testThrowInvalidConfigExceptionForInvalidIssuer(string $issuer): void
     {
         $this->expectException(InvalidConfigException::class);
@@ -212,13 +209,7 @@ final class AuthenticatorTest extends TestCase
         new Authenticator($issuer, 'active', ['active' => self::KEY]);
     }
 
-    #[TestWith(['bad id', self::KEY])]
-    #[TestWith(['', self::KEY])]
-    #[TestWith(["retired\n", self::KEY])]
-    #[TestWith(['kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk', self::KEY])]
-    #[TestWith(['retired', '0123456789abcdef0123456789abcde'])]
-    #[TestWith(['retired', '0123456789abcdef0123456789abcdef0'])]
-    #[TestWith(['retired', 32])]
+    #[DataProviderExternal(AuthenticatorProvider::class, 'malformedKeys')]
     public function testThrowInvalidConfigExceptionForMalformedKeyRing(string $name, int|string $key): void
     {
         $this->expectException(InvalidConfigException::class);

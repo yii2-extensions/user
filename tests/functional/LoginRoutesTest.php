@@ -6,7 +6,7 @@ namespace yii2\extensions\user\tests\functional;
 
 use DOMDocument;
 use DOMXPath;
-use PHPUnit\Framework\Attributes\{Group, PreserveGlobalState, RunTestsInSeparateProcesses, TestWith};
+use PHPUnit\Framework\Attributes\{DataProviderExternal, Group, PreserveGlobalState, RunTestsInSeparateProcesses};
 use Yii;
 use yii\base\InvalidConfigException;
 use yii\helpers\FileHelper;
@@ -15,6 +15,7 @@ use yii2\extensions\user\factor\AccountFactors;
 use yii2\extensions\user\session\action\LoginAction;
 use yii2\extensions\user\session\LoginDecision;
 use yii2\extensions\user\storage\Row;
+use yii2\extensions\user\tests\provider\LoginRoutesProvider;
 use yii2\extensions\user\tests\support\{FactorClock, WebTestCase};
 
 use function hash;
@@ -22,6 +23,8 @@ use function time;
 
 /**
  * Functional tests for {@see LoginAction} and the request limit shared by the account actions.
+ *
+ * {@see LoginRoutesProvider} for test case data providers.
  */
 #[Group('database')]
 #[Group(YII_USER_TEST_DRIVER)]
@@ -322,17 +325,7 @@ final class LoginRoutesTest extends WebTestCase
      *
      * @param string $route Landing route configured by the host.
      */
-    #[TestWith([''])]
-    #[TestWith(['/'])]
-    #[TestWith(['site/index'])]
-    #[TestWith(['//evil.example.test'])]
-    #[TestWith(['/site//index'])]
-    #[TestWith(['/site/index/'])]
-    #[TestWith(['https://evil.example.test/site'])]
-    #[TestWith(['/site/index?next=1'])]
-    #[TestWith(["/site/index\n"])]
-    #[TestWith(['x/site/index'])]
-    #[TestWith(['/site/index.php'])]
+    #[DataProviderExternal(LoginRoutesProvider::class, 'nonLocalRoutes')]
     public function testThrowInvalidConfigExceptionForANonLocalSignedInRoute(string $route): void
     {
         $this->module->signedInRoute = $route;

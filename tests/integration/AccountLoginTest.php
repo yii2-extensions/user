@@ -6,7 +6,7 @@ namespace yii2\extensions\user\tests\integration;
 
 use DOMDocument;
 use DOMXPath;
-use PHPUnit\Framework\Attributes\{Group, PreserveGlobalState, RunTestsInSeparateProcesses, TestWith};
+use PHPUnit\Framework\Attributes\{DataProviderExternal, Group, PreserveGlobalState, RunTestsInSeparateProcesses, TestWith};
 use Yii;
 use yii\base\{InvalidConfigException, InvalidRouteException};
 use yii\console\Application as ConsoleApplication;
@@ -19,12 +19,15 @@ use yii2\extensions\user\confirmation\ConfirmationDelivery;
 use yii2\extensions\user\session\{AccountController, AccountIdentity, LoginAdmission, LoginDecision};
 use yii2\extensions\user\session\action\LoginAction;
 use yii2\extensions\user\session\assets\AccountAsset;
+use yii2\extensions\user\tests\provider\AccountLoginProvider;
 use yii2\extensions\user\tests\support\DatabaseTestCase;
 
 use function defined;
 
 /**
  * Integration tests for {@see AccountsModule} and the routes of its {@see AccountController} through the Yii router.
+ *
+ * {@see AccountLoginProvider} for test case data providers.
  */
 #[Group('database')]
 #[Group(YII_USER_TEST_DRIVER)]
@@ -534,10 +537,7 @@ final class AccountLoginTest extends DatabaseTestCase
      * @param string $method Request method that the route does not accept.
      * @param string $allowed Expected value of the 'Allow' response header.
      */
-    #[TestWith(['account/logout', 'GET', 'POST'])]
-    #[TestWith(['account/security', 'POST', 'GET'])]
-    #[TestWith(['account/admin', 'POST', 'GET'])]
-    #[TestWith(['account/login', 'PUT', 'GET, POST'])]
+    #[DataProviderExternal(AccountLoginProvider::class, 'unsupportedMethods')]
     public function testThrowMethodNotAllowedHttpExceptionForUnsupportedMethod(
         string $route,
         string $method,

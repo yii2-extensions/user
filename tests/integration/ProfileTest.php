@@ -4,8 +4,9 @@ declare(strict_types=1);
 
 namespace yii2\extensions\user\tests\integration;
 
-use PHPUnit\Framework\Attributes\{Group, TestWith};
+use PHPUnit\Framework\Attributes\{DataProviderExternal, Group};
 use yii2\extensions\user\profile\Profile;
+use yii2\extensions\user\tests\provider\ProfileProvider;
 use yii2\extensions\user\tests\support\DatabaseTestCase;
 
 use function array_keys;
@@ -13,6 +14,8 @@ use function str_repeat;
 
 /**
  * Integration tests for {@see Profile} validating and storing the public fields of an account.
+ *
+ * {@see ProfileProvider} for test case data providers.
  */
 #[Group('database')]
 #[Group(YII_USER_TEST_DRIVER)]
@@ -24,10 +27,7 @@ final class ProfileTest extends DatabaseTestCase
      * @param string $field Editable profile field.
      * @param int $limit Maximum number of bytes that the field stores.
      */
-    #[TestWith(['first_name', 255])]
-    #[TestWith(['last_name', 255])]
-    #[TestWith(['location', 255])]
-    #[TestWith(['bio', 1000])]
+    #[DataProviderExternal(ProfileProvider::class, 'byteLimits')]
     public function testAcceptAFieldUpToItsByteLimit(string $field, int $limit): void
     {
         $longest = str_repeat('a', $limit);
@@ -146,19 +146,7 @@ final class ProfileTest extends DatabaseTestCase
      *
      * @param array<array-key, mixed> $input Submission that the profile must not accept.
      */
-    #[TestWith([['id' => '9']])]
-    #[TestWith([['id' => null]])]
-    #[TestWith([['first_name' => 'Sam', 'password_hash' => 'x']])]
-    #[TestWith([['Sam']])]
-    #[TestWith([['first_name' => 7]])]
-    #[TestWith([['first_name' => ['Sam']]])]
-    #[TestWith([['first_name' => true]])]
-    #[TestWith([['first_name' => "Sam\0Smith"]])]
-    #[TestWith([['first_name' => "Sam\xC3\x28"]])]
-    #[TestWith([['public_email' => 'not-an-address']])]
-    #[TestWith([['first_name' => 'Sam', 'public_email' => 'sam@']])]
-    #[TestWith([['timezone' => 'Nowhere/Invalid']])]
-    #[TestWith([['timezone' => 'europe/madrid']])]
+    #[DataProviderExternal(ProfileProvider::class, 'invalidSubmissions')]
     public function testRejectASubmissionWithAnInvalidValue(array $input): void
     {
         self::assertNull(
@@ -197,10 +185,7 @@ final class ProfileTest extends DatabaseTestCase
      *
      * @param mixed $input Submission that carries no profile fields.
      */
-    #[TestWith([null])]
-    #[TestWith(['first_name'])]
-    #[TestWith([7])]
-    #[TestWith([[]])]
+    #[DataProviderExternal(ProfileProvider::class, 'submissionsWithoutFields')]
     public function testSaveNothingForASubmissionWithoutFields(mixed $input): void
     {
         self::assertFalse(

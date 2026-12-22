@@ -4,13 +4,16 @@ declare(strict_types=1);
 
 namespace yii2\extensions\user\tests\integration;
 
-use PHPUnit\Framework\Attributes\{Group, TestWith};
+use PHPUnit\Framework\Attributes\{DataProviderExternal, Group};
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
 use yii2\extensions\user\storage\Row;
+use yii2\extensions\user\tests\provider\RowProvider;
 
 /**
  * Unit tests for {@see Row} reading typed values from untyped database rows.
+ *
+ * {@see RowProvider} for test case data providers.
  */
 #[Group(YII_USER_TEST_DRIVER)]
 final class RowTest extends TestCase
@@ -85,20 +88,7 @@ final class RowTest extends TestCase
      *
      * @param array<array-key, mixed> $row Row that lacks a usable integer.
      */
-    #[TestWith([[]])]
-    #[TestWith([['count' => null]])]
-    #[TestWith([['count' => 1.0]])]
-    #[TestWith([['count' => true]])]
-    #[TestWith([['count' => '']])]
-    #[TestWith([['count' => '-']])]
-    #[TestWith([['count' => '1.0']])]
-    #[TestWith([['count' => '1e3']])]
-    #[TestWith([['count' => ' 1']])]
-    #[TestWith([['count' => 'x1']])]
-    #[TestWith([['count' => '1x']])]
-    #[TestWith([['count' => "1\n"]])]
-    #[TestWith([['count' => '+1']])]
-    #[TestWith([['count' => '1000000000000000000']])]
+    #[DataProviderExternal(RowProvider::class, 'unusableIntegers')]
     public function testThrowRuntimeExceptionForAnUnusableInteger(array $row): void
     {
         $this->expectException(RuntimeException::class);
@@ -112,11 +102,7 @@ final class RowTest extends TestCase
      *
      * @param array<array-key, mixed> $row Row that lacks a usable key.
      */
-    #[TestWith([[]])]
-    #[TestWith([['id' => null]])]
-    #[TestWith([['id' => 1.5]])]
-    #[TestWith([['id' => true]])]
-    #[TestWith([['other' => 7]])]
+    #[DataProviderExternal(RowProvider::class, 'unusableKeys')]
     public function testThrowRuntimeExceptionForAnUnusableKey(array $row): void
     {
         $this->expectException(RuntimeException::class);
@@ -130,10 +116,7 @@ final class RowTest extends TestCase
      *
      * @param array<array-key, mixed> $row Row that lacks usable text.
      */
-    #[TestWith([[]])]
-    #[TestWith([['email' => null]])]
-    #[TestWith([['email' => 7]])]
-    #[TestWith([['other' => 'member@example.test']])]
+    #[DataProviderExternal(RowProvider::class, 'unusableTexts')]
     public function testThrowRuntimeExceptionForAnUnusableTextColumn(array $row): void
     {
         $this->expectException(RuntimeException::class);

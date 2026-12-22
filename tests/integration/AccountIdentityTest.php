@@ -4,16 +4,19 @@ declare(strict_types=1);
 
 namespace yii2\extensions\user\tests\integration;
 
-use PHPUnit\Framework\Attributes\{Group, TestWith};
+use PHPUnit\Framework\Attributes\{DataProviderExternal, Group};
 use Yii;
 use yii\console\Application;
 use yii2\extensions\user\session\AccountIdentity;
+use yii2\extensions\user\tests\provider\AccountIdentityProvider;
 use yii2\extensions\user\tests\support\DatabaseTestCase;
 
 use function time;
 
 /**
  * Integration tests for {@see AccountIdentity} outside a web request.
+ *
+ * {@see AccountIdentityProvider} for test case data providers.
  */
 #[Group('database')]
 #[Group(YII_USER_TEST_DRIVER)]
@@ -66,13 +69,7 @@ final class AccountIdentityTest extends DatabaseTestCase
      *
      * @param array<array-key, mixed> $row Row that the identity table cannot produce.
      */
-    #[TestWith([[]])]
-    #[TestWith([['id' => 7]])]
-    #[TestWith([['auth_key' => 'key']])]
-    #[TestWith([['id' => 7, 'auth_key' => '']])]
-    #[TestWith([['id' => 7, 'auth_key' => 12_345]])]
-    #[TestWith([['id' => 7.0, 'auth_key' => 'key']])]
-    #[TestWith([['id' => null, 'auth_key' => 'key']])]
+    #[DataProviderExternal(AccountIdentityProvider::class, 'malformedRows')]
     public function testBuildNoIdentityFromAMalformedRow(array $row): void
     {
         self::assertNull(
