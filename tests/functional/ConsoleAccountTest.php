@@ -4,21 +4,28 @@ declare(strict_types=1);
 
 namespace yii2\extensions\user\tests\functional;
 
-use PHPUnit\Framework\Attributes\{DataProviderExternal, Group};
+use ArrayObject;
+use PHPUnit\Framework\Attributes\{DataProviderExternal, Group, TestWith};
 use Yii;
 use yii\console\{Application, ExitCode};
 use yii2\extensions\user\console\AccountController;
 use yii2\extensions\user\session\PasswordAuthentication;
 use yii2\extensions\user\tests\provider\ConsoleAccountProvider;
-use yii2\extensions\user\tests\support\{ConsoleAccountController, DatabaseTestCase};
+use yii2\extensions\user\tests\support\{DatabaseTestCase, StreamCapture};
 
 use function fclose;
 use function fopen;
 use function fwrite;
+use function implode;
 use function rewind;
 use function str_repeat;
+use function stream_filter_remove;
 use function substr;
 use function sys_get_temp_dir;
+
+use const DIRECTORY_SEPARATOR;
+use const STDERR;
+use const STDOUT;
 
 /**
  * Functional tests for {@see AccountController} in a Yii console application.
@@ -29,7 +36,9 @@ use function sys_get_temp_dir;
 #[Group(YII_USER_TEST_DRIVER)]
 final class ConsoleAccountTest extends DatabaseTestCase
 {
-    private ConsoleAccountController $controller;
+    private AccountController $controller;
+    private string $errors = '';
+    private string $output = '';
 
     #[DataProviderExternal(ConsoleAccountProvider::class, 'passwordTerminators')]
     public function testCreateAccountThatCanSignInFromStandardInput(string $terminator): void
@@ -48,12 +57,12 @@ final class ConsoleAccountTest extends DatabaseTestCase
         );
         self::assertSame(
             "Created account {$identity->getId()}.\n",
-            $this->controller->output,
+            $this->output,
             'Standard output must carry only the account ID line.',
         );
         self::assertSame(
             '',
-            $this->controller->errors,
+            $this->errors,
             'A successful run must not report errors.',
         );
         self::assertSame(
@@ -64,13 +73,20 @@ final class ConsoleAccountTest extends DatabaseTestCase
     }
 
     /**
-     * @param list<string> $commands Terminal commands expected during the two prompts.
+     * @param string|false|null $output Result of each shell command.
+     * @param list<string> $commands Shell commands expected during the two prompts.
      */
     #[DataProviderExternal(ConsoleAccountProvider::class, 'terminals')]
-    public function testPromptTwiceOnATerminal(string $mode, string $prompts, array $commands): void
+    public function testPromptTwiceOnATerminal(string|false|null $output, string $prompts, array $commands): void
     {
-        $this->controller->terminal = true;
-        $this->controller->mode = $mode;
+        $executed = [];
+
+        $this->controller->isTerminal = static fn(): bool => true;
+        $this->controller->shell = static function (string $command) use (&$executed, $output): string|false|null {
+            $executed[] = $command;
+
+            return $output;
+        };
 
         self::assertSame(
             ExitCode::OK,
@@ -79,18 +95,37 @@ final class ConsoleAccountTest extends DatabaseTestCase
         );
         self::assertSame(
             $prompts,
-            $this->controller->errors,
+            $this->errors,
             'The prompts must state whether the input is visible.',
         );
         self::assertSame(
             $commands,
-            $this->controller->commands,
+            $executed,
             'The echo must be off only while the password is typed.',
         );
         self::assertSame(
             1,
             $this->accounts(),
             'The account must be stored.',
+        );
+    }
+
+    #[TestWith([null])]
+    #[TestWith(['disabled_shell_function'])]
+    public function testPromptWithVisibleInputWhenTheShellIsUnavailable(string|null $shell): void
+    {
+        $this->controller->isTerminal = static fn(): bool => true;
+        $this->controller->shell = $shell;
+
+        self::assertSame(
+            ExitCode::OK,
+            $this->create(input: self::PASSWORD . "\n" . self::PASSWORD . "\n"),
+            'The account must be created without a shell.',
+        );
+        self::assertSame(
+            'Password (input is visible): Repeat password (input is visible): ',
+            $this->errors,
+            'The prompts must warn that the input is visible.',
         );
     }
 
@@ -105,15 +140,15 @@ final class ConsoleAccountTest extends DatabaseTestCase
         );
         self::assertSame(
             '',
-            $this->controller->errors,
+            $this->errors,
             'No prompt may be shown.',
         );
     }
 
     public function testRejectAPasswordThatIsNotRepeated(): void
     {
-        $this->controller->terminal = true;
-        $this->controller->mode = '';
+        $this->controller->isTerminal = static fn(): bool => true;
+        $this->controller->shell = null;
 
         $this->assertFailure(
             $this->create(input: self::PASSWORD . "\n" . self::PASSWORD . "!\n"),
@@ -131,8 +166,6 @@ final class ConsoleAccountTest extends DatabaseTestCase
             'The first account must be created.',
         );
 
-        $this->controller->output = '';
-
         $this->assertFailure(
             $this->create($username, $email),
             ExitCode::CANTCREAT,
@@ -147,7 +180,7 @@ final class ConsoleAccountTest extends DatabaseTestCase
         string $email,
         string $message,
     ): void {
-        $this->controller->terminal = true;
+        $this->controller->isTerminal = static fn(): bool => true;
 
         $this->assertFailure(
             $this->create($username, $email),
@@ -169,8 +202,6 @@ final class ConsoleAccountTest extends DatabaseTestCase
     public function testRejectPasswordOutsideThePackageRules(): void
     {
         foreach (['short phrase', str_repeat('a', 1025), self::PASSWORD . "\0"] as $password) {
-            $this->controller->errors = '';
-
             $this->assertFailure(
                 $this->create(input: "{$password}\n"),
                 ExitCode::DATAERR,
@@ -191,7 +222,7 @@ final class ConsoleAccountTest extends DatabaseTestCase
             );
             self::assertSame(
                 "The account tables do not exist. Run the account migration first.\n",
-                $this->controller->errors,
+                $this->errors,
                 'The failure must name the missing step.',
             );
         } finally {
@@ -214,6 +245,20 @@ final class ConsoleAccountTest extends DatabaseTestCase
         }
     }
 
+    public function testUseTheSystemFunctionsByDefault(): void
+    {
+        self::assertSame(
+            'stream_isatty',
+            $this->controller->isTerminal,
+            'PHP must detect the terminal.',
+        );
+        self::assertSame(
+            DIRECTORY_SEPARATOR === '\\' ? null : 'shell_exec',
+            $this->controller->shell,
+            'Only a platform with stty may run it.',
+        );
+    }
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -226,7 +271,10 @@ final class ConsoleAccountTest extends DatabaseTestCase
             ],
         );
 
-        $this->controller = new ConsoleAccountController('account', $application);
+        $this->controller = new AccountController('account', $application);
+
+        // A test run in a terminal must not add ANSI codes to the captured text.
+        $this->controller->color = false;
     }
 
     protected function tearDown(): void
@@ -261,12 +309,12 @@ final class ConsoleAccountTest extends DatabaseTestCase
         );
         self::assertSame(
             $message,
-            $this->controller->errors,
+            $this->errors,
             'Standard error must explain the failure.',
         );
         self::assertSame(
             '',
-            $this->controller->output,
+            $this->output,
             'A failure must not write to standard output.',
         );
         self::assertSame(
@@ -302,10 +350,27 @@ final class ConsoleAccountTest extends DatabaseTestCase
 
         $this->controller->input = $stream;
 
+        /** @var ArrayObject<int, string> $output */
+        $output = new ArrayObject();
+        /** @var ArrayObject<int, string> $errors */
+        $errors = new ArrayObject();
+
+        $filters = [
+            StreamCapture::start(STDOUT, $output),
+            StreamCapture::start(STDERR, $errors),
+        ];
+
         try {
             $code = $this->controller->runAction('create', [$username, $email]);
         } finally {
+            foreach ($filters as $filter) {
+                stream_filter_remove($filter);
+            }
+
             fclose($stream);
+
+            $this->output = implode('', $output->getArrayCopy());
+            $this->errors = implode('', $errors->getArrayCopy());
         }
 
         self::assertIsInt(

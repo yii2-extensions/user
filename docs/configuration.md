@@ -106,9 +106,12 @@ Provision an independent random 32-byte encryption key in a file that only the a
 directory from version control and never place it under the web root. Mode `x` refuses to overwrite an existing key.
 
 ```bash
-mkdir -p config/keys
-php -r 'fwrite(fopen("config/keys/totp-primary.key", "x"), random_bytes(32));'
+mkdir -p -m 700 config/keys
+php -r 'umask(0077); $k = "config/keys/totp-primary.key"; fwrite(fopen($k, "x"), random_bytes(32)) || unlink($k) && exit(1);'
 ```
+
+Only the account that runs these commands can read the key, so run them as the account that runs PHP or give it the
+files.
 
 Keep the same keys across workers, deployments and restores. Never generate a fresh deployment key during request
 handling. This example reads the raw bytes from a configuration file in `config/`.

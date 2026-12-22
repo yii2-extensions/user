@@ -180,9 +180,12 @@ Generate one random 32-byte key per deployment and keep it in a file outside ver
 every worker and every restore. Mode `x` refuses to overwrite an existing key.
 
 ```bash
-mkdir -p config/keys
-php -r 'fwrite(fopen("config/keys/totp-primary.key", "x"), random_bytes(32));'
+mkdir -p -m 700 config/keys
+php -r 'umask(0077); $k = "config/keys/totp-primary.key"; fwrite(fopen($k, "x"), random_bytes(32)) || unlink($k) && exit(1);'
 ```
+
+Only the account that runs these commands can read the key, so run them as the account that runs PHP or give it the
+files.
 
 To rotate, generate `config/keys/totp-2027-01.key` the same way, add it under a new ID and select it as active. Keep the
 previous key in the ring: each enrolled seed is rewrapped with the active key the next time its owner proves a code.

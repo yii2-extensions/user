@@ -4,20 +4,21 @@ declare(strict_types=1);
 
 namespace yii2\extensions\user\console;
 
+use Closure;
 use RuntimeException;
 use Yii;
 use yii\base\InvalidConfigException;
 use yii\console\{Controller, ExitCode};
-use yii\helpers\Console;
 use yii2\extensions\user\registration\{AccountRecord, Credentials, Registration};
 
 use function escapeshellarg;
 use function fgets;
+use function is_callable;
+use function is_string;
 use function preg_replace;
-use function shell_exec;
-use function stream_isatty;
 use function trim;
 
+use const DIRECTORY_SEPARATOR;
 use const STDIN;
 
 /**
@@ -25,12 +26,21 @@ use const STDIN;
  *
  * Register it in the console application's `controllerMap`.
  */
-class AccountController extends Controller
+final class AccountController extends Controller
 {
     /**
      * @var resource Stream that supplies the password. An interactive terminal is prompted instead of read silently.
      */
     public $input = STDIN;
+    /**
+     * @var 'stream_isatty'|Closure(resource): bool Function that tells whether the input is a terminal.
+     */
+    public Closure|string $isTerminal = 'stream_isatty';
+    /**
+     * @var Closure(string): mixed|string|null Function that runs a shell command and returns its output. The password
+     * stays visible when it is `null` or disabled in PHP. Windows has no `stty`.
+     */
+    public Closure|string|null $shell = DIRECTORY_SEPARATOR === '\\' ? null : 'shell_exec';
 
     /**
      * Creates a confirmed account that can sign in immediately.
@@ -113,30 +123,6 @@ class AccountController extends Controller
     }
 
     /**
-     * Returns whether an operator at a terminal supplies the password.
-     */
-    protected function prompts(): bool
-    {
-        return $this->interactive && stream_isatty($this->input);
-    }
-
-    /**
-     * Runs `stty` on the terminal that supplies the password.
-     *
-     * @param string $argument Single `stty` argument.
-     *
-     * @return string Trimmed output, empty when the platform has no terminal control.
-     */
-    protected function stty(string $argument): string
-    {
-        $argument = escapeshellarg($argument);
-
-        return Console::isRunningOnWindows()
-            ? ''
-            : trim((string) shell_exec("stty {$argument} 2>/dev/null"));
-    }
-
-    /**
      * Prompts on standard error with the terminal echo turned off, so standard output carries only the result.
      *
      * @param string $label Text shown before the input.
@@ -182,7 +168,17 @@ class AccountController extends Controller
      */
     private function line(string $label): string
     {
-        return $this->prompts() ? $this->ask($label) : $this->read();
+        return $this->prompts()
+            ? $this->ask($label)
+            : $this->read();
+    }
+
+    /**
+     * Returns whether an operator at a terminal supplies the password.
+     */
+    private function prompts(): bool
+    {
+        return $this->interactive && ($this->isTerminal)($this->input);
     }
 
     /**
@@ -191,5 +187,26 @@ class AccountController extends Controller
     private function read(): string
     {
         return (string) preg_replace('/\r?\n\z/', '', (string) fgets($this->input));
+    }
+
+    /**
+     * Runs `stty` on the terminal that supplies the password.
+     *
+     * @param string $argument Single `stty` argument.
+     *
+     * @return string Trimmed output, empty when the terminal cannot be controlled.
+     */
+    private function stty(string $argument): string
+    {
+        if (!is_callable($this->shell)) {
+            return '';
+        }
+
+        $argument = escapeshellarg($argument);
+        $output = ($this->shell)("stty {$argument} 2>/dev/null");
+
+        return is_string($output)
+            ? trim($output)
+            : '';
     }
 }

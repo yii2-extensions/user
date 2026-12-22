@@ -77,29 +77,48 @@ final class ConsoleAccountProvider
     }
 
     /**
-     * @phpstan-return array<string, array{string, string, list<string>}>
+     * @phpstan-return array<string, array{string|false|null, string, list<string>}>
      */
     public static function terminals(): array
     {
+        $hidden = [
+            "stty '-g' 2>/dev/null",
+            "stty '-echo' 2>/dev/null",
+            "stty 'saved-mode' 2>/dev/null",
+        ];
+        $visible = 'Password (input is visible): Repeat password (input is visible): ';
+
         return [
             'hidden input' => [
-                'saved-mode',
+                "saved-mode\n",
                 "Password: \nRepeat password: \n",
                 [
-                    '-g',
-                    '-echo',
-                    'saved-mode',
-                    '-g',
-                    '-echo',
-                    'saved-mode',
+                    ...$hidden,
+                    ...$hidden,
                 ],
             ],
-            'visible input' => [
+            'stty reports nothing' => [
                 '',
-                'Password (input is visible): Repeat password (input is visible): ',
+                $visible,
                 [
-                    '-g',
-                    '-g',
+                    $hidden[0],
+                    $hidden[0],
+                ],
+            ],
+            'shell without output' => [
+                null,
+                $visible,
+                [
+                    $hidden[0],
+                    $hidden[0],
+                ],
+            ],
+            'shell cannot start' => [
+                false,
+                $visible,
+                [
+                    $hidden[0],
+                    $hidden[0],
                 ],
             ],
         ];
