@@ -73,7 +73,7 @@ final class ConsoleAccountTest extends DatabaseTestCase
     }
 
     /**
-     * @param string|false|null $output Result of each shell command.
+     * @param false|string|null $output Result of each shell command.
      * @param list<string> $commands Shell commands expected during the two prompts.
      */
     #[DataProviderExternal(ConsoleAccountProvider::class, 'terminals')]
