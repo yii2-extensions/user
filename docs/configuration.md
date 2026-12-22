@@ -139,9 +139,10 @@ return [
    Within five minutes, reenter the password and prove a new device to replace the old one. Save the new code set. If no
    proof remains, follow the host's verified recovery process.
 
-The key ring authenticates the owner and purpose of encrypted values. To rotate, add a new key ID, select it as active
-and keep previous keys available until enrolled seeds have been rewrapped by device verification. Keep protected
-backups. Loss of a required key blocks login, including recovery-code login, for affected accounts.
+The key ring authenticates the owner and purpose of encrypted values. To rotate, add a new key ID to the ring of every
+worker first, select it as active in a later deployment, and keep previous keys available until enrolled seeds have been
+rewrapped by device verification. Keep protected backups. Loss of a required key blocks login, including recovery-code
+login, for affected accounts.
 
 ## Staff access
 

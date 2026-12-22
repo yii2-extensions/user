@@ -187,8 +187,13 @@ php -r 'umask(0077); $k = "config/keys/totp-primary.key"; fwrite(fopen($k, "x"),
 Only the account that runs these commands can enter the directory and read the key. Run them as the account that runs
 PHP, or give that account both: reading the key also needs access to `config/keys/`.
 
-To rotate, generate `config/keys/totp-2027-01.key` the same way, add it under a new ID and select it as active. Keep the
-previous key in the ring: each enrolled seed is rewrapped with the active key the next time its owner proves a code.
+Rotate in two deployments. First generate `config/keys/totp-2027-01.key` the same way, add it to the ring under a new ID
+and keep `primary` as the active ID, until every worker and every restore has the file and the entry. Only then select
+the new ID as active: each enrolled seed is rewrapped with the active key the next time its owner proves a code, and a
+worker that lacks that key rejects the valid codes of that account. Keep the previous key in the ring, also in the
+configuration a rollback would restore.
+
+The configuration of the second deployment:
 
 ```php
 use yii2\extensions\user\factor\Authenticator;
