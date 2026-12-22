@@ -1,0 +1,34 @@
+---
+on:
+  pull_request: &ignore-paths
+    paths-ignore:
+      - ".gitattributes"
+      - ".gitignore"
+      - "CHANGELOG.md"
+      - "docs/**"
+      - "README.md"
+
+  push: *ignore-paths
+
+name: mutation test
+
+permissions:
+  contents: read
+
+jobs:
+  mutation:
+    name: Mutation tests with Yii ${{ matrix.yii }}
+    strategy:
+      fail-fast: false
+      matrix:
+        yii: ["2.0.56", "22.0.x-dev"]
+    uses: yii2-framework/actions/.github/workflows/infection.yml@4bd25373aa13fc03cc8407d4c2d6c125e51c5e37 # v2.0.10
+    with:
+      command-options: --threads=max --with-uncovered
+      composer-command: update --with yiisoft/yii2:${{ matrix.yii }}
+      composer-version: "2.11.4"
+      concurrency-group: mutation-${{ matrix.yii }}-${{ github.workflow }}-${{ github.ref }}
+      extensions: dom, filter, json, libxml, mbstring, openssl, pdo_sqlite, sodium, tokenizer, xmlwriter, zip, zlib
+      ignore-platform-reqs-php-version: "[8.6]"
+    secrets:
+      STRYKER_DASHBOARD_API_KEY: ${{ secrets.STRYKER_DASHBOARD_API_KEY }}

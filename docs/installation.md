@@ -1,53 +1,43 @@
-# Install the account module
+# Installation guide
 
-Use a Yii 2.0.56 (or a later 2.0 patch) or Yii 22.0 web and console app with 64-bit PHP 8.3 or later, Argon2id, Filter,
-PDO, Sodium, XMLWriter and a PDO driver for the chosen database. See [tested versions](testing.md#local-verification)
-for the development builds and the [PHP 8.6 setup](testing.md#php-86) before resolving dependencies. For an existing
-schema, read [Importing existing accounts](account-import.md) first.
+## Requirements
 
-## Load the local checkout
+- 64-bit PHP 8.3 or later with Argon2id and the Filter, PDO, Sodium and XMLWriter extensions.
+- The PDO driver of the account database: SQLite, MySQL, MariaDB, PostgreSQL, SQL Server or Oracle.
+- Composer.
+- Yii 2.0.56 or a later 2.0 patch, or Yii 22.0.
 
-For development, merge these entries into the host's `composer.json`. Adjust the path to the local checkout or a
-directory containing its extracted source archive. Composer copies this version into `vendor` on install.
+## Install from Composer
 
-```json
-{
-    "repositories": [
-        {
-            "type": "composer",
-            "url": "https://asset-packagist.org"
-        },
-        {
-            "type": "path",
-            "url": "../user",
-            "options": {
-                "symlink": false,
-                "versions": {
-                    "yii2-extensions/user": "dev-local"
-                }
-            }
-        }
-    ],
-    "require": {
-        "yii2-extensions/user": "dev-local",
-        "yiisoft/yii2": "~2.0.56"
-    },
-    "config": {
-        "allow-plugins": {
-            "yiisoft/yii2-composer": true
-        }
-    }
-}
+Yii 2.0 uses Bower asset packages, and Composer reads repositories only from the application's own `composer.json`. If
+the application does not already configure a source for them, add Asset Packagist before installing:
+
+```bash
+composer config repositories.asset-packagist composer https://asset-packagist.org
 ```
 
-Yii 2.0 uses Bower asset packages, and Composer reads repositories only from the application's own `composer.json`. Keep
-the Asset Packagist entry unless the application already configures another Bower source. To use the Yii 22.0
-development branch instead, require `"yiisoft/yii2": "^22.0@dev"`.
+Install the package from your application directory:
 
-Run `composer update yii2-extensions/user yiisoft/yii2 --with-all-dependencies` in an existing application. For an empty
-test project without a lock file, run `composer install`. In an isolated PHP 8.6 trial, append
-`--ignore-platform-req=php+` to the installation command to skip PHP upper bounds. Pin the resulting versions in the
-host application.
+```bash
+composer require yii2-extensions/user:^0.1
+```
+
+To use Yii 22 while it is a development branch, allow that version in the application root:
+
+```bash
+composer require yii2-extensions/user:^0.1 yiisoft/yii2:22.0.x-dev
+```
+
+The application must allow the `yiisoft/yii2-composer` plugin.
+
+## Install from a local checkout
+
+To try unreleased changes, register a local checkout as a Composer path repository:
+
+```bash
+composer config repositories.user path /path/to/user
+composer require yii2-extensions/user:dev-main
+```
 
 ## Create the schema
 
@@ -100,13 +90,12 @@ eight table names are available before creating any of them.
 The controller also creates its own migration history. Rerunning `up` is safe once that history records the migration. A
 failed DDL statement on engines that auto-commit schema changes can leave a partial installation. Inspect the prefix and
 restore the empty destination before retrying. Use `php yii migrate-accounts/down 1` only on an expendable schema. It
-**drops all eight tables and their data**. For a deployed system, follow the
-[restore procedure](account-import.md#restore).
+**drops all eight tables and their data**. On a deployed system, restore a backup instead of reversing the migration.
 
 ## Start the web application
 
-[Mount the module](../README.md#mount-the-module) and [configure the enabled features](configuration.md). Leave the web
-asset publication directory writable. Verify registration, confirmation and sign-in with a test mailbox before opening
+[Mount the module](../README.md#usage) and [configure the enabled features](configuration.md). Leave the web asset
+publication directory writable. Verify registration, confirmation and sign-in with a test mailbox before opening
 enrollment. A fresh account cannot sign in without confirmation.
 
 [Back to documentation](../README.md#documentation)

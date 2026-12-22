@@ -1,0 +1,22 @@
+{
+    $schema: "./vendor/infection/infection/resources/schema.json",
+    ignoreMsiWithNoMutations: true,
+    initialTestsPhpOptions: "-d memory_limit=-1",
+    logs: {
+        text: "php://stderr",
+        stryker: {
+            report: "main",
+        },
+    },
+    minCoveredMsi: 100,
+    // The driver-specific branches run only in the database workflows; SQLite leaves them uncovered.
+    minMsi: 98,
+    source: {
+        directories: ["src"],
+    },
+    staticAnalysisToolOptions: "--memory-limit=-1",
+    testFrameworkExtraArgs: "--group=sqlite -d memory_limit=-1",
+    threads: "max",
+    // The default of ten seconds skips mutants covered by many tests and reports them as detected.
+    timeout: 300,
+}

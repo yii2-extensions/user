@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace yii2\extensions\user\session\action;
 
+use Override;
 use Yii;
 use yii\web\{NotFoundHttpException, Response, UnauthorizedHttpException};
 use yii2\extensions\user\profile\Profile;
@@ -26,6 +27,7 @@ final class ProfileAction extends FormAction
      *
      * @return Response|string Profile editor or a redirect after saving the signed-in owner's changes.
      */
+    #[Override]
     public function run(): Response|string
     {
         if (!$this->accountsModule()->enableProfile) {
@@ -34,7 +36,9 @@ final class ProfileAction extends FormAction
 
         $owner = $this->owner();
         $app = $this->application();
+
         $request = $app->getRequest();
+
         $rejected = [];
 
         if ($request->getIsPost()) {
@@ -56,7 +60,10 @@ final class ProfileAction extends FormAction
         return $this->page(
             Yii::t('app', 'Your profile'),
             [
-                'fields' => [...Profile::forOwner($app->getDb(), $owner), ...$rejected],
+                'fields' => [
+                    ...Profile::forOwner($app->getDb(), $owner),
+                    ...$rejected,
+                ],
                 'invalid' => $request->getIsPost(),
                 'receipt' => !$request->getIsPost() && $this->receipt(),
                 'securityUrl' => $this->url('security'),

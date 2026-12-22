@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace yii2\extensions\user\session\action;
 
+use Override;
 use Yii;
 use yii\web\{ForbiddenHttpException, NotFoundHttpException, Response, TooManyRequestsHttpException};
 use yii2\extensions\user\confirmation\Confirmation;
@@ -11,7 +12,7 @@ use yii2\extensions\user\confirmation\Confirmation;
 /**
  * Presents an email confirmation link and consumes it only on a guest's CSRF-validated submission.
  */
-final class ConfirmAction extends AccountAction
+final class ConfirmAction extends FormAction
 {
     /**
      * Shows the link without consuming it on GET and redirects to a clean receipt after confirmation.
@@ -22,18 +23,12 @@ final class ConfirmAction extends AccountAction
      *
      * @return Response|string Confirmation form or result page, or a redirect that removes the submitted token.
      */
+    #[Override]
     public function run(): Response|string
     {
         $app = $this->application();
-        $module = $this->accountsModule();
-        $response = $app->getResponse();
-        $response->getHeaders()->set('Referrer-Policy', 'no-referrer');
-
         $confirmation = $this->guestConfirmation();
         $request = $app->getRequest();
-        $urlManager = $app->getUrlManager();
-        $url = $urlManager->createUrl(['/' . $this->route()]);
-        $flashKey = 'yii2-user.confirmed:' . $module->getUniqueId();
 
         $token = null;
         $confirmed = false;
@@ -42,14 +37,11 @@ final class ConfirmAction extends AccountAction
         if ($request->getIsPost()) {
             $this->limitRequests();
             if ($confirmation->confirm($request->post('token'))) {
-                $app->getSession()->setFlash($flashKey, true);
-
-                return $response->redirect($url, 303, false);
+                return $this->accepted();
             }
         } else {
             $candidate = $request->get('token');
-            $receipt = $app->getSession()->getFlash($flashKey, false, true);
-            $confirmed = $candidate === null && $receipt === true;
+            $confirmed = $candidate === null && $this->receipt();
 
             if (Confirmation::isValidToken($candidate)) {
                 $token = $candidate;
@@ -59,17 +51,17 @@ final class ConfirmAction extends AccountAction
         }
 
         if ($invalid) {
-            $response->setStatusCode(422);
+            $app->getResponse()->setStatusCode(422);
         }
 
         return $this->renderAccountPage(
-            $module->confirmationView ?? __DIR__ . '/../views/confirm.php',
+            $this->accountsModule()->confirmationView ?? __DIR__ . '/../views/confirm.php',
             [
-                'actionUrl' => $url,
+                'actionUrl' => $this->url($this->actionId()),
                 'confirmed' => $confirmed,
                 'invalid' => $invalid,
-                'loginUrl' => $urlManager->createUrl(['/' . $this->route('login')]),
-                'resendUrl' => $urlManager->createUrl(['/' . $this->route('resend')]),
+                'loginUrl' => $this->url('login'),
+                'resendUrl' => $this->url('resend'),
                 'token' => $token,
             ],
             Yii::t('app', 'Confirm your email address'),

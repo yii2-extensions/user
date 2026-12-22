@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace yii2\extensions\user\session\action;
 
+use Override;
 use Yii;
 use yii\web\{ForbiddenHttpException, NotFoundHttpException, Response, TooManyRequestsHttpException};
 use yii2\extensions\user\link\AccountLinks;
@@ -22,11 +23,15 @@ final class RecoverAction extends FormAction
      *
      * @return Response|string Recovery form or neutral receipt, or a redirect after submission.
      */
+    #[Override]
     public function run(): Response|string
     {
         $sender = $this->accountsModule()->passwordReset ?? throw new NotFoundHttpException();
+
         $this->requireGuest();
+
         $app = $this->application();
+
         $request = $app->getRequest();
 
         if ($request->getIsPost()) {
@@ -38,7 +43,10 @@ final class RecoverAction extends FormAction
 
         return $this->page(
             Yii::t('app', 'Forgot your password?'),
-            ['receipt' => $this->receipt(), 'loginUrl' => $this->url('login')],
+            [
+                'receipt' => $this->receipt(),
+                'loginUrl' => $this->url('login'),
+            ],
         );
     }
 }

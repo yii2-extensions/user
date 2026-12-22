@@ -8,10 +8,11 @@ use DomainException;
 use PHPUnit\Framework\Attributes\{Group, TestWith};
 use Yii;
 use yii\base\{Event, InvalidConfigException};
-use yii\db\ActiveRecord;
+use yii\db\{ActiveQuery, ActiveRecord};
 use yii\log\{Logger, Target};
 use yii2\extensions\user\link\{AccountLinks, LinkRecord, LinkSender};
 use yii2\extensions\user\profile\Profile;
+use yii2\extensions\user\registration\Registration;
 use yii2\extensions\user\session\{AccountIdentity, PasswordAuthentication};
 use yii2\extensions\user\storage\AccountEvent;
 use yii2\extensions\user\tests\support\{DatabaseTestCase, Mailbox};
@@ -50,9 +51,17 @@ final class AccountLifecycleTest extends DatabaseTestCase
             Profile::saveForOwner($this->db, $owner, ['location' => 'Madrid']),
             'An owner can change a field without clearing other fields.',
         );
+
+        $profile = Profile::forOwner($this->db, $owner);
+
+        self::assertArrayHasKey(
+            'first_name',
+            $profile,
+            'The stored profile must keep its first name field.',
+        );
         self::assertSame(
             'Ada',
-            Profile::forOwner($this->db, $owner)['first_name'],
+            $profile['first_name'],
             'A partial profile update must preserve the stored first name.',
         );
         self::assertSame(
@@ -84,11 +93,11 @@ final class AccountLifecycleTest extends DatabaseTestCase
         );
         self::assertSame(
             'new@example.test',
-            $mail->messages[0]['email'],
+            $mail->message()['email'],
             'Verify the canonical new address.',
         );
 
-        $token = $mail->messages[0]['token'];
+        $token = $mail->message()['token'];
 
         self::assertFalse(
             $links->confirmEmail($other, $token),
@@ -122,6 +131,76 @@ final class AccountLifecycleTest extends DatabaseTestCase
         );
     }
 
+    #[TestWith([null])]
+    #[TestWith([['member@example.test']])]
+    #[TestWith(['member.example.test'])]
+    public function testIgnoreMalformedRecoveryAddressWithoutTouchingStorage(mixed $address): void
+    {
+        $this->member();
+
+        $mail = new Mailbox();
+
+        $previous = Yii::getLogger();
+
+        $logger = new Logger(['flushInterval' => 0]);
+
+        Yii::setLogger($logger);
+
+        try {
+            (new AccountLinks($this->db))->requestReset($address, $mail->sender('reset'));
+        } finally {
+            Yii::setLogger($previous);
+        }
+
+        self::assertSame(
+            [],
+            $logger->messages,
+            'A malformed address must end before any query or warning.',
+        );
+        self::assertSame(
+            [],
+            $mail->messages,
+            'No link may be sent.',
+        );
+    }
+
+    public function testLimitEmailChangeReauthenticationPerAccount(): void
+    {
+        $owner = $this->member();
+        $other = $this->member('second');
+
+        $mail = new Mailbox();
+        $links = new AccountLinks($this->db);
+
+        $sender = $mail->sender('verify-email');
+
+        for ($attempt = 1; $attempt <= 5; ++$attempt) {
+            self::assertFalse(
+                $links->requestEmail($owner, 'incorrect password', 'new@example.test', $sender),
+                'A wrong password must be refused.',
+            );
+        }
+
+        self::assertFalse(
+            $links->requestEmail($owner, self::PASSWORD, 'new@example.test', $sender),
+            'An exhausted budget must refuse even the correct password.',
+        );
+        self::assertSame(
+            [],
+            $mail->messages,
+            'A throttled request must not send a link.',
+        );
+        self::assertSame(
+            [hash('sha256', 'yii-user:reauth:' . $owner->getId())],
+            $this->rows('account_attempt')->select('bucket')->column($this->db),
+            'The budget must be keyed by its purpose and account.',
+        );
+        self::assertTrue(
+            $links->requestEmail($other, self::PASSWORD, 'fresh@example.test', $sender),
+            'Another account must keep its own budget.',
+        );
+    }
+
     public function testLogOnlyTheFailureClassWhenALinkOperationFails(): void
     {
         $this->member();
@@ -140,6 +219,22 @@ final class AccountLifecycleTest extends DatabaseTestCase
         };
 
         Yii::setLogger($logger);
+
+        Event::on(
+            ActiveQuery::class,
+            ActiveQuery::EVENT_INIT,
+            $reject,
+        );
+
+        try {
+            $links->requestReset('member@example.test', $mail->sender('reset'));
+        } finally {
+            Event::off(
+                ActiveQuery::class,
+                ActiveQuery::EVENT_INIT,
+                $reject,
+            );
+        }
 
         Event::on(
             LinkRecord::class,
@@ -162,7 +257,7 @@ final class AccountLifecycleTest extends DatabaseTestCase
 
             $links->requestReset('member@example.test', $mail->sender('reset'));
 
-            $token = $mail->messages[0]['token'];
+            $token = $mail->message()['token'];
 
             Event::on(
                 AccountEvent::class,
@@ -186,6 +281,7 @@ final class AccountLifecycleTest extends DatabaseTestCase
 
         self::assertSame(
             [
+                'Unable to request an account recovery link. Failure: DomainException',
                 'Unable to issue the account link. Failure: DomainException',
                 'Unable to deliver the account link. Failure: RuntimeException',
                 'Unable to redeem the account link. Failure: DomainException',
@@ -279,12 +375,43 @@ final class AccountLifecycleTest extends DatabaseTestCase
                 'Delivery failures must preserve the request cooldown.',
             );
 
-            $first = $mail->messages[0]['token'];
+            $first = $mail->message()['token'];
 
             $link = $this
                 ->rows('account_link')
                 ->one($this->db);
 
+            self::assertIsArray(
+                $link,
+                'The reset link must be stored.',
+            );
+            self::assertArrayHasKey(
+                'expires_at',
+                $link,
+                'The stored link must record its expiry.',
+            );
+            self::assertArrayHasKey(
+                'issued_at',
+                $link,
+                'The stored link must record its issue time.',
+            );
+            self::assertArrayHasKey(
+                'digest',
+                $link,
+                'The stored link must record its digest.',
+            );
+            self::assertIsNumeric(
+                $link['expires_at'],
+                'The stored expiry must be a timestamp.',
+            );
+            self::assertIsNumeric(
+                $link['issued_at'],
+                'The stored issue time must be a timestamp.',
+            );
+            self::assertIsString(
+                $link['digest'],
+                'The stored digest must be text.',
+            );
             self::assertSame(
                 1800,
                 (int) $link['expires_at'] - (int) $link['issued_at'],
@@ -319,7 +446,7 @@ final class AccountLifecycleTest extends DatabaseTestCase
                 'The account must recover after transport is restored.',
             );
 
-            $token = $mail->messages[1]['token'];
+            $token = $mail->message(1)['token'];
 
             self::assertFalse(
                 $links->resetPassword($token, 'short'),
@@ -367,6 +494,199 @@ final class AccountLifecycleTest extends DatabaseTestCase
         }
     }
 
+    public function testRejectDigestStoredForAnotherPurpose(): void
+    {
+        $owner = $this->member();
+
+        $mail = new Mailbox();
+        $links = new AccountLinks($this->db);
+
+        $links->requestReset('member@example.test', $mail->sender('reset'));
+
+        $token = $mail->message()['token'];
+
+        // Store the digest of a mailbox proof on the recovery link, so that only the purpose column tells them apart.
+        $this
+            ->db
+            ->createCommand()
+            ->update(
+                '{{%account_link}}',
+                ['email' => 'new@example.test', 'digest' => hash('sha256', "email-change\0{$token}")],
+                ['purpose' => 'password-reset'],
+            )
+            ->execute();
+
+        self::assertFalse(
+            $links->confirmEmail($owner, $token),
+            'A recovery link must not change the mailbox.',
+        );
+        self::assertSame(
+            'member@example.test',
+            $this->rows('account')->select('email')->scalar($this->db),
+            'The account must keep its address.',
+        );
+        self::assertSame(
+            1,
+            (int) $this->rows('account_link')->count('*', $this->db),
+            'The recovery link must remain stored.',
+        );
+    }
+
+    public function testRejectEmailProofWhenAnotherAccountTookTheAddress(): void
+    {
+        $owner = $this->member();
+
+        $mail = new Mailbox();
+        $links = new AccountLinks($this->db);
+
+        self::assertTrue(
+            $links->requestEmail($owner, self::PASSWORD, 'new@example.test', $mail->sender('verify-email')),
+            'The owner must be able to request the change.',
+        );
+        self::assertTrue(
+            (new Registration($this->db))->accept('newcomer', 'new@example.test', self::PASSWORD),
+            'Another visitor must be able to register the address first.',
+        );
+
+        $previous = Yii::getLogger();
+
+        $logger = new Logger(['flushInterval' => 0]);
+
+        Yii::setLogger($logger);
+
+        try {
+            $confirmed = $links->confirmEmail($owner, $mail->message()['token']);
+        } finally {
+            Yii::setLogger($previous);
+        }
+
+        self::assertFalse(
+            $confirmed,
+            'A taken address must not replace the mailbox.',
+        );
+        self::assertSame(
+            [],
+            Target::filterMessages($logger->messages, Logger::LEVEL_WARNING),
+            'A taken address must be refused before any storage conflict.',
+        );
+        self::assertSame(
+            'member@example.test',
+            $this->rows('account')->select('email')->where(['username' => 'member'])->scalar($this->db),
+            'The owner must keep the current address.',
+        );
+        self::assertNotNull(
+            AccountIdentity::load($this->db, $owner->getId()),
+            'The owner must stay signed in.',
+        );
+    }
+
+    public function testRejectPasswordLinkIssuedForAPreviousAddress(): void
+    {
+        $this->member();
+
+        $mail = new Mailbox();
+        $links = new AccountLinks($this->db);
+
+        $links->requestReset('member@example.test', $mail->sender('reset'));
+
+        $hash = $this
+            ->rows('account')
+            ->select('password_hash')
+            ->scalar($this->db);
+
+        $this
+            ->db
+            ->createCommand()
+            ->update('{{%account}}', ['email' => 'corrected@example.test'])
+            ->execute();
+
+        self::assertFalse(
+            $links->resetPassword($mail->message()['token'], 'replacement test password'),
+            'A link must reset only the address it was sent to.',
+        );
+        self::assertSame(
+            $hash,
+            $this->rows('account')->select('password_hash')->scalar($this->db),
+            'The password must stay unchanged.',
+        );
+        self::assertSame(
+            1,
+            (int) $this->rows('account_link')->count('*', $this->db),
+            'The refused attempt must roll back.',
+        );
+    }
+
+    public function testRejectPasswordLinkOfAnAccountBlockedAfterTheRequest(): void
+    {
+        $this->member();
+
+        $mail = new Mailbox();
+        $links = new AccountLinks($this->db);
+
+        $links->requestReset('member@example.test', $mail->sender('reset'));
+
+        $hash = $this
+            ->rows('account')
+            ->select('password_hash')
+            ->scalar($this->db);
+
+        $this
+            ->db
+            ->createCommand()
+            ->update('{{%account}}', ['blocked_at' => time()])
+            ->execute();
+
+        self::assertFalse(
+            $links->resetPassword($mail->message()['token'], 'replacement test password'),
+            'A blocked account must not redeem its link.',
+        );
+        self::assertSame(
+            $hash,
+            $this->rows('account')->select('password_hash')->scalar($this->db),
+            'The password must stay unchanged.',
+        );
+        self::assertSame(
+            1,
+            (int) $this->rows('account_link')->count('*', $this->db),
+            'The refused link must not be consumed.',
+        );
+    }
+
+    public function testRejectUnknownLinkWithoutWarning(): void
+    {
+        $owner = $this->member();
+
+        $links = new AccountLinks($this->db);
+
+        $token = str_repeat('a', 64);
+
+        $previous = Yii::getLogger();
+
+        $logger = new Logger(['flushInterval' => 0]);
+
+        Yii::setLogger($logger);
+
+        try {
+            $results = [
+                $links->resetPassword($token, 'replacement test password'),
+                $links->confirmEmail($owner, $token),
+            ];
+        } finally {
+            Yii::setLogger($previous);
+        }
+
+        self::assertSame(
+            [false, false],
+            $results,
+            'An unknown link must not be redeemed.',
+        );
+        self::assertSame(
+            [],
+            Target::filterMessages($logger->messages, Logger::LEVEL_WARNING),
+            'An unknown link is an ordinary refusal, not a storage failure.',
+        );
+    }
+
     /**
      * Checks that a host-owned transaction is reported as a configuration error instead of a neutral result.
      *
@@ -392,6 +712,7 @@ final class AccountLifecycleTest extends DatabaseTestCase
                 'reset password' => $links->resetPassword($token, 'replacement test password'),
                 'confirm email' => $links->confirmEmail($owner, $token),
                 'request email' => $links->requestEmail($owner, self::PASSWORD, 'new@example.test', $mail->sender('email')),
+                default => self::fail("The '{$operation}' link operation is not covered."),
             };
         } finally {
             $transaction->rollBack();

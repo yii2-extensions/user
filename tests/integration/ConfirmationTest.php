@@ -4,14 +4,17 @@ declare(strict_types=1);
 
 namespace yii2\extensions\user\tests\integration;
 
-use PHPUnit\Framework\Attributes\Group;
+use PHPUnit\Framework\Attributes\{Group, TestWith};
 use Yii;
-use yii\db\Query;
+use yii\base\InvalidConfigException;
+use yii\db\{Connection, Query};
 use yii\log\{Logger, Target};
-use yii2\extensions\user\confirmation\Confirmation;
-use yii2\extensions\user\registration\Registration;
+use yii2\extensions\user\confirmation\{Confirmation, ConfirmationRecord};
+use yii2\extensions\user\registration\{Registration, RegistrationCommand};
+use yii2\extensions\user\storage\AccountStorage;
 use yii2\extensions\user\tests\support\ConfirmationTestCase;
 
+use function is_int;
 use function is_string;
 
 /**
@@ -77,14 +80,60 @@ final class ConfirmationTest extends ConfirmationTestCase
                 $row,
                 'A pending registration must create a confirmation record.',
             );
+
+            $accountId = (new Query())
+                ->select('id')
+                ->from('{{%account}}')
+                ->scalar($this->db);
+
+            self::assertIsNumeric(
+                $accountId,
+                'The account ID must be numeric.',
+            );
+            self::assertArrayHasKey(
+                'account_id',
+                $row,
+                'The confirmation record must name its account.',
+            );
+            self::assertIsNumeric(
+                $row['account_id'],
+                'The referenced account ID must be numeric.',
+            );
             self::assertSame(
-                (int) (new Query())->select('id')->from('{{%account}}')->scalar($this->db),
+                (int) $accountId,
                 (int) $row['account_id'],
                 'The pending token must belong to the newly created account.',
+            );
+            self::assertArrayHasKey(
+                'digest',
+                $row,
+                'The confirmation record must store a digest.',
+            );
+            self::assertIsString(
+                $row['digest'],
+                'The stored digest must be text.',
             );
             self::assertTrue(
                 hash_equals(hash('sha256', "account-confirmation\0" . $token), $row['digest']),
                 'Only the purpose-bound digest of the delivered token may be stored.',
+            );
+            self::assertArrayHasKey(
+                'issued_at',
+                $row,
+                'The confirmation record must store its issue time.',
+            );
+            self::assertIsNumeric(
+                $row['issued_at'],
+                'The issue time must be numeric.',
+            );
+            self::assertArrayHasKey(
+                'expires_at',
+                $row,
+                'The confirmation record must store its expiry time.',
+            );
+            self::assertIsNumeric(
+                $row['expires_at'],
+                'The expiry time must be numeric.',
             );
             self::assertGreaterThanOrEqual(
                 $before,
@@ -214,9 +263,7 @@ final class ConfirmationTest extends ConfirmationTestCase
             'An expired link must leave its account pending.',
         );
 
-        $this
-            ->confirmation
-            ->resend(self::EMAIL);
+        $this->resend(self::EMAIL);
 
         self::assertCount(
             2,
@@ -229,6 +276,39 @@ final class ConfirmationTest extends ConfirmationTestCase
         );
     }
 
+    #[TestWith([null])]
+    #[TestWith([['person@example.test']])]
+    #[TestWith(['person.example.test'])]
+    public function testIgnoreMalformedResendAddressWithoutTouchingStorage(mixed $address): void
+    {
+        $this->register();
+
+        $previousLogger = Yii::getLogger();
+
+        $logger = new Logger(['flushInterval' => 0]);
+
+        Yii::setLogger($logger);
+
+        try {
+            $this
+                ->confirmation
+                ->resend($address);
+        } finally {
+            Yii::setLogger($previousLogger);
+        }
+
+        self::assertSame(
+            [],
+            $logger->messages,
+            'A malformed address must end before any query or warning.',
+        );
+        self::assertCount(
+            1,
+            $this->deliveries,
+            'Only the registration link may have been sent.',
+        );
+    }
+
     public function testOnlyEligibleAccountsCanReceiveOrConsumeLinks(): void
     {
         $this->register();
@@ -237,20 +317,14 @@ final class ConfirmationTest extends ConfirmationTestCase
 
         $this->ageIssue();
 
-        $this
-            ->confirmation
-            ->resend('missing@example.test');
-        $this
-            ->confirmation
-            ->resend('not-an-email');
+        $this->resend('missing@example.test');
+        $this->resend('not-an-email');
         $this
             ->db
             ->createCommand()
             ->update('{{%account}}', ['blocked_at' => 1])
             ->execute();
-        $this
-            ->confirmation
-            ->resend(self::EMAIL);
+        $this->resend(self::EMAIL);
 
         self::assertCount(
             1,
@@ -272,9 +346,7 @@ final class ConfirmationTest extends ConfirmationTestCase
             ->createCommand()
             ->update('{{%account}}', ['blocked_at' => 0, 'confirmed_at' => 1])
             ->execute();
-        $this
-            ->confirmation
-            ->resend(self::EMAIL);
+        $this->resend(self::EMAIL);
 
         self::assertCount(
             1,
@@ -314,9 +386,7 @@ final class ConfirmationTest extends ConfirmationTestCase
             'The corrected email must remain pending until verified.',
         );
 
-        $this
-            ->confirmation
-            ->resend(self::EMAIL);
+        $this->resend(self::EMAIL);
 
         self::assertCount(
             1,
@@ -324,9 +394,7 @@ final class ConfirmationTest extends ConfirmationTestCase
             'The previous address must not receive another link.',
         );
 
-        $this
-            ->confirmation
-            ->resend('corrected@example.test');
+        $this->resend('corrected@example.test');
 
         self::assertCount(
             2,
@@ -341,6 +409,94 @@ final class ConfirmationTest extends ConfirmationTestCase
         self::assertTrue(
             $this->confirmation->confirm($this->token(1)),
             'The new link must confirm the new address.',
+        );
+    }
+
+    public function testProofOfOneAccountCannotConfirmAnotherThatTookItsAddress(): void
+    {
+        $this->register();
+
+        $original = $this->token();
+
+        $this
+            ->db
+            ->createCommand()
+            ->update('{{%account}}', ['email' => 'corrected@example.test'], ['username' => 'test_person'])
+            ->execute();
+
+        self::assertTrue(
+            $this->register('second_person'),
+            'Another account must be able to take the released address.',
+        );
+        self::assertFalse(
+            $this->confirmation->confirm($original),
+            'A link must confirm only the account it was issued to.',
+        );
+
+        $second = $this
+            ->rows('account')
+            ->select('id')
+            ->where(['username' => 'second_person'])
+            ->scalar($this->db);
+
+        if (!is_int($second) && !is_string($second)) {
+            self::fail('The second account must have an ID.');
+        }
+
+        $digest = hash('sha256', "account-confirmation\0{$original}");
+
+        self::assertFalse(
+            (new AccountStorage($this->db))->transaction(
+                static fn(): bool => ConfirmationRecord::consume($second, self::EMAIL, $digest),
+            ),
+            'A digest stored for one account must not be consumed for another.',
+        );
+        self::assertSame(
+            0,
+            (int) $this->rows('account')->where(['>', 'confirmed_at', 0])->count('*', $this->db),
+            'Both accounts must remain pending.',
+        );
+        self::assertSame(
+            2,
+            $this->rowCount('account_confirmation'),
+            'Both links must remain stored.',
+        );
+        self::assertTrue(
+            $this->confirmation->confirm($this->token(1)),
+            'The second account must confirm with its own link.',
+        );
+    }
+
+    #[TestWith([null])]
+    #[TestWith([['token']])]
+    #[TestWith(['0123456789abcdef'])]
+    #[TestWith(['ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789'])]
+    public function testRejectMalformedTokenWithoutTouchingStorage(mixed $token): void
+    {
+        $this->register();
+
+        $previousLogger = Yii::getLogger();
+
+        $logger = new Logger(['flushInterval' => 0]);
+
+        Yii::setLogger($logger);
+
+        try {
+            $confirmed = $this
+                ->confirmation
+                ->confirm($token);
+        } finally {
+            Yii::setLogger($previousLogger);
+        }
+
+        self::assertFalse(
+            $confirmed,
+            'A malformed token must not confirm an account.',
+        );
+        self::assertSame(
+            [],
+            $logger->messages,
+            'A malformed token must end before any query.',
         );
     }
 
@@ -382,9 +538,7 @@ final class ConfirmationTest extends ConfirmationTestCase
         Yii::setLogger($logger);
 
         try {
-            $this
-                ->confirmation
-                ->resend(self::EMAIL);
+            $this->resend(self::EMAIL);
         } finally {
             Yii::setLogger($previousLogger);
         }
@@ -410,12 +564,8 @@ final class ConfirmationTest extends ConfirmationTestCase
             'A conflicting insert must not send an unrecorded link.',
         );
 
-        $this
-            ->confirmation
-            ->resend('corrected@example.test');
-        $this
-            ->confirmation
-            ->resend(self::EMAIL);
+        $this->resend('corrected@example.test');
+        $this->resend(self::EMAIL);
 
         self::assertCount(
             3,
@@ -439,9 +589,7 @@ final class ConfirmationTest extends ConfirmationTestCase
 
         $original = $this->token();
 
-        $this
-            ->confirmation
-            ->resend(self::EMAIL);
+        $this->resend(self::EMAIL);
 
         self::assertCount(
             1,
@@ -451,9 +599,7 @@ final class ConfirmationTest extends ConfirmationTestCase
 
         $this->ageIssue();
 
-        $this
-            ->confirmation
-            ->resend('  PERSON@example.test  ');
+        $this->resend('  PERSON@example.test  ');
 
         self::assertCount(
             2,
@@ -477,6 +623,85 @@ final class ConfirmationTest extends ConfirmationTestCase
             $this->confirmation->confirm($this->token(1)),
             'The most recently issued link must work.',
         );
+    }
+
+    #[TestWith(['uq_account_mail', 'account'])]
+    #[TestWith(['uq_confirm_digest', 'account_confirmation'])]
+    public function testThrowInvalidConfigExceptionWhenARequiredUniqueIndexIsMissing(string $index, string $table): void
+    {
+        $this->register();
+        $this->ageIssue();
+        $this
+            ->db
+            ->createCommand()
+            ->dropIndex("{{%{$index}}}", "{{%{$table}}}")
+            ->execute();
+
+        RegistrationCommand::connectionFor($this->db)->getSchema()->refresh();
+
+        try {
+            $this->expectException(InvalidConfigException::class);
+            $this->expectExceptionMessage(
+                'Require an account_id primary key and unique account emails and digests.',
+            );
+
+            $this->resend(self::EMAIL);
+        } finally {
+            self::assertCount(
+                1,
+                $this->deliveries,
+                'No replacement link may be sent.',
+            );
+        }
+    }
+
+    public function testThrowInvalidConfigExceptionWhenRegistrationUsesAnotherConnection(): void
+    {
+        $this->expectException(InvalidConfigException::class);
+        $this->expectExceptionMessage(
+            'Account registration and confirmation must share a connection.',
+        );
+
+        $this
+            ->confirmation
+            ->issueForRegistration(new Connection(['dsn' => 'sqlite::memory:']), self::EMAIL);
+    }
+
+    #[TestWith(['confirm'])]
+    #[TestWith(['resend'])]
+    public function testThrowInvalidConfigExceptionWhenTheHostOwnsTheTransaction(string $operation): void
+    {
+        $this->register();
+        $this->ageIssue();
+
+        $token = $this->token();
+
+        $transaction = $this
+            ->db
+            ->beginTransaction();
+
+        try {
+            $this->expectException(InvalidConfigException::class);
+
+            match ($operation) {
+                'confirm' => $this->confirmation->confirm($token),
+                'resend' => $this->confirmation->resend(self::EMAIL),
+                default => self::fail("The '{$operation}' operation is not covered."),
+            };
+        } finally {
+            $transaction->rollBack();
+
+            self::assertSame(
+                0,
+                $this->confirmedAt(),
+                'The account must remain pending.',
+            );
+            self::assertCount(
+                1,
+                $this->deliveries,
+                'No replacement link may be sent.',
+            );
+        }
     }
 
     public function testTransportFailureLeavesAPendingAccountThatCanRetry(): void
@@ -514,9 +739,7 @@ final class ConfirmationTest extends ConfirmationTestCase
 
             $this->ageIssue();
 
-            $this
-                ->confirmation
-                ->resend(self::EMAIL);
+            $this->resend(self::EMAIL);
 
             self::assertCount(
                 2,

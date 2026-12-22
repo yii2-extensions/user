@@ -29,7 +29,7 @@ final class StaffAccess implements CheckAccessInterface
      *
      * @param int|string $userId Current Yii user identifier.
      * @param string $permissionName Permission requested for the current operation.
-     * @param array<string, mixed> $params Resource parameters from the account service.
+     * @param array<mixed> $params Resource parameters from the account service.
      */
     public function checkAccess($userId, $permissionName, $params = []): bool
     {

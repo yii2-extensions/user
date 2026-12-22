@@ -131,7 +131,7 @@ final class AccountsModule extends Module
      */
     public function createController($route): array
     {
-        $route = trim((string) $route, '/');
+        $route = trim($route, '/');
 
         return [
             Yii::createObject(AccountController::class, ['account', $this]),

@@ -12,7 +12,7 @@ use OTPHP\TOTP;
 use Psr\Clock\ClockInterface;
 use SensitiveParameter;
 use SensitiveParameterValue;
-use yii\base\InvalidConfigException;
+use yii\base\{InvalidArgumentException, InvalidConfigException};
 
 use function base64_decode;
 use function base64_encode;
@@ -20,6 +20,7 @@ use function explode;
 use function hash_equals;
 use function intdiv;
 use function is_string;
+use function max;
 use function preg_match;
 use function random_bytes;
 use function random_int;
@@ -38,6 +39,11 @@ use const SODIUM_CRYPTO_AEAD_XCHACHA20POLY1305_IETF_NPUBBYTES;
  */
 final readonly class Authenticator
 {
+    /**
+     * @var non-empty-string Validated host name shown in the authenticator application.
+     */
+    private string $issuer;
+
     private SensitiveParameterValue $keys;
 
     /**
@@ -51,7 +57,7 @@ final readonly class Authenticator
      * @throws InvalidConfigException if the issuer, active ID or a key is invalid.
      */
     public function __construct(
-        private string $issuer,
+        string $issuer,
         private string $active,
         #[SensitiveParameter]
         array $keys,
@@ -69,10 +75,13 @@ final readonly class Authenticator
                 preg_match('/\A[A-Za-z0-9_-]{1,32}\z/', (string) $name) !== 1
                 || !is_string($key) || strlen($key) !== SODIUM_CRYPTO_AEAD_XCHACHA20POLY1305_IETF_KEYBYTES
             ) {
-                throw new InvalidConfigException('Each authenticator key requires a short ID and 32 raw bytes.');
+                throw new InvalidConfigException(
+                    'Each authenticator key requires a short ID and 32 raw bytes.',
+                );
             }
         }
 
+        $this->issuer = $issuer;
         $this->keys = new SensitiveParameterValue($keys);
     }
 
@@ -101,9 +110,17 @@ final readonly class Authenticator
      */
     public function image(#[SensitiveParameter] string $secret, string $username): string
     {
+        if ($secret === '' || $username === '') {
+            throw new InvalidArgumentException(
+                'A provisioning image requires a secret and an account name.',
+            );
+        }
+
         $otp = TOTP::createFromSecret($secret, $this->clock);
+
         $otp->setLabel($username);
         $otp->setIssuer($this->issuer);
+
         $writer = new Writer(new ImageRenderer(new RendererStyle(240), new SvgImageBackEnd()));
 
         return 'data:image/svg+xml;base64,' . base64_encode($writer->writeString($otp->getProvisioningUri()));
@@ -132,8 +149,13 @@ final readonly class Authenticator
         }
 
         $parts = explode(':', $sealed, 3);
-        $key = $this->keys->getValue()[$parts[1] ?? ''] ?? null;
+
+        $name = $parts[1] ?? '';
+
+        $key = $this->keys->getValue()[$name] ?? null;
+
         $packed = base64_decode($parts[2] ?? '', true);
+
         $size = SODIUM_CRYPTO_AEAD_XCHACHA20POLY1305_IETF_NPUBBYTES;
 
         if (
@@ -145,12 +167,14 @@ final readonly class Authenticator
 
         $value = sodium_crypto_aead_xchacha20poly1305_ietf_decrypt(
             substr($packed, $size),
-            'yii-user:v1:' . $parts[1] . ':' . $context,
+            'yii-user:v1:' . $name . ':' . $context,
             substr($packed, 0, $size),
             $key,
         );
 
-        return $value === false ? null : $value;
+        return $value === false
+            ? null
+            : $value;
     }
 
     /**
@@ -166,10 +190,10 @@ final readonly class Authenticator
             $value,
             'yii-user:v1:' . $this->active . ':' . $context,
             $nonce,
-            $this->keys->getValue()[$this->active],
+            $this->activeKey(),
         );
 
-        return 'v1:' . $this->active . ':' . base64_encode($nonce . $cipher);
+        return "v1:{$this->active}:" . base64_encode("$nonce$cipher");
     }
 
     /**
@@ -182,7 +206,7 @@ final readonly class Authenticator
      */
     public function step(#[SensitiveParameter] string $secret, #[SensitiveParameter] mixed $code): int|null
     {
-        if (!is_string($code) || preg_match('/\A[0-9]{6}\z/', $code) !== 1) {
+        if ($secret === '' || !is_string($code) || preg_match('/\A[0-9]{6}\z/', $code) !== 1) {
             return null;
         }
 
@@ -192,11 +216,27 @@ final readonly class Authenticator
         $match = null;
 
         for ($candidate = $current - 1; $candidate <= $current + 1; ++$candidate) {
-            if ($candidate >= 0 && hash_equals($otp->at($candidate * $period), $code)) {
+            if ($candidate >= 0 && hash_equals($otp->at(max(0, $candidate * $period)), $code)) {
                 $match = $candidate;
             }
         }
 
         return $match;
+    }
+
+    /**
+     * Returns the key that the constructor verified under the active ID.
+     *
+     * @throws InvalidConfigException if the key ring no longer holds the active key.
+     */
+    private function activeKey(): string
+    {
+        $key = $this->keys->getValue()[$this->active] ?? null;
+
+        return is_string($key)
+            ? $key
+            : throw new InvalidConfigException(
+                'The active authenticator key is unavailable.',
+            );
     }
 }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace yii2\extensions\user\session\action;
 
+use Override;
 use Yii;
 use yii\web\{ForbiddenHttpException, NotFoundHttpException, Response, UnauthorizedHttpException};
 use yii2\extensions\user\factor\AccountFactors;
@@ -22,15 +23,21 @@ final class SetupAction extends FactorAction
      *
      * @return Response|string Enrollment form, one-time recovery codes or a redirect to the next setup step.
      */
+    #[Override]
     public function run(): Response|string
     {
         $owner = $this->owner();
         $service = $this->factors();
         $app = $this->application();
+
         $request = $app->getRequest();
+
         $session = $this->factorSession();
+
         $setup = $session->setup();
+
         $enabled = AccountFactors::enrolled($app->getDb(), $owner);
+
         $provisioning = $service->provisioning($owner, $setup);
 
         if ($setup !== null && $provisioning === null) {

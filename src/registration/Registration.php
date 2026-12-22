@@ -67,15 +67,17 @@ final readonly class Registration
      */
     private static function duplicateKey(#[SensitiveParameter] Exception $error, Connection $db): bool
     {
-        $driverCode = (int) ($error->errorInfo[1] ?? 0);
+        $state = $error->errorInfo[0] ?? null;
+        $code = $error->errorInfo[1] ?? null;
 
-        return match ($db->getDriverName()) {
-            'mysql' => $driverCode === 1062,
-            'pgsql' => ($error->errorInfo[0] ?? '') === '23505',
-            'sqlsrv' => in_array($driverCode, [2601, 2627], true),
-            'oci' => $driverCode === 1,
-            default => false,
-        };
+        // A numeric string code is compared as its integer value.
+        $driverCode = is_string($code) ? (int) $code : $code;
+        $driver = $db->getDriverName();
+
+        return ($driver === 'mysql' && $driverCode === 1062)
+            || ($driver === 'pgsql' && $state === '23505')
+            || ($driver === 'sqlsrv' && in_array($driverCode, [2601, 2627], true))
+            || ($driver === 'oci' && $driverCode === 1);
     }
 
     /**
@@ -94,14 +96,18 @@ final readonly class Registration
             $storage = new AccountStorage($this->db);
 
             if (!$storage->hasOwner(AccountRecord::tableName(), 'id', IdentityRecord::tableName(), false)) {
-                throw new InvalidConfigException('The account must reference its identity.');
+                throw new InvalidConfigException(
+                    'The account must reference its identity.',
+                );
             }
 
             if (
                 !$storage->unique(AccountRecord::tableName(), 'username')
                 || !$storage->unique(AccountRecord::tableName(), 'email')
             ) {
-                throw new RuntimeException('Require unique usernames and account emails.');
+                throw new RuntimeException(
+                    'Require unique usernames and account emails.',
+                );
             }
 
             // Resolve identity metadata before two deferred SQLite transactions compete for their first write.
@@ -142,7 +148,9 @@ final readonly class Registration
                     ->where(['or', ['username' => $username], ['email' => $email]])
                     ->exists($storage->db)
             ) {
-                throw new RuntimeException('Unable to insert the account.');
+                throw new RuntimeException(
+                    'Unable to insert the account.',
+                );
             }
         } catch (InvalidConfigException $error) {
             throw $error;
@@ -154,7 +162,7 @@ final readonly class Registration
         }
 
         if (is_string($token)) {
-            $this->confirmation->deliver($email, $token);
+            $this->confirmation?->deliver($email, $token);
         }
     }
 }

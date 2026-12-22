@@ -10,6 +10,7 @@ use Yii;
 use yii\base\InvalidConfigException;
 
 use function filter_var;
+use function in_array;
 use function is_string;
 use function parse_url;
 use function preg_match;
@@ -36,13 +37,15 @@ final readonly class LinkSender
         $parts = parse_url($url);
 
         if (
-            $parts === false || ($parts['scheme'] ?? '') !== 'https' || empty($parts['host'])
+            $parts === false || ($parts['scheme'] ?? '') !== 'https' || in_array($parts['host'] ?? '', ['', '0'], true)
             || isset($parts['user']) || isset($parts['pass']) || isset($parts['fragment'])
             || filter_var($url, FILTER_VALIDATE_URL) === false
             || preg_match('/[\\\\\x00-\x20\x7f]/', $url) === 1
             || preg_match('/(?:^|[&;])token(?:$|[=&;\[])/i', urldecode($parts['query'] ?? '')) === 1
         ) {
-            throw new InvalidConfigException('Configure a trusted HTTPS account URL without credentials, fragment or token.');
+            throw new InvalidConfigException(
+                'Configure a trusted HTTPS account URL without credentials, fragment or token.',
+            );
         }
     }
 
@@ -59,7 +62,10 @@ final readonly class LinkSender
         try {
             $this->delivery->send($email, $this->url . $separator . 'token=' . $token);
         } catch (Throwable $failure) {
-            Yii::warning('Unable to deliver the account link. Failure: ' . $failure::class, __METHOD__);
+            Yii::warning(
+                'Unable to deliver the account link. Failure: ' . $failure::class,
+                __METHOD__,
+            );
         }
     }
 
@@ -68,7 +74,7 @@ final readonly class LinkSender
      *
      * @param mixed $token One-time value submitted by the browser.
      *
-     * @phpstan-assert-if-true string $token
+     * @phpstan-assert-if-true =string $token
      */
     public static function valid(#[SensitiveParameter] mixed $token): bool
     {

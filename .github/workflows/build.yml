@@ -25,24 +25,8 @@ jobs:
       composer-command: require yiisoft/yii2:${{ matrix.yii }}
       composer-version: "2.11.4"
       concurrency-group: phpunit-${{ matrix.yii }}-${{ github.workflow }}-${{ github.ref }}
-      coverage-driver: none
       extensions: dom, filter, json, libxml, mbstring, openssl, pdo_sqlite, sodium, tokenizer, xmlwriter, zip, zlib
+      ignore-platform-reqs-php-version: "[8.6]"
       os: '["ubuntu-latest"]'
-      php-version: "[8.3, 8.4, 8.5]"
-
-  phpunit-next:
-    name: PHPUnit tests (PHP 8.6) with Yii ${{ matrix.yii }}
-    strategy:
-      fail-fast: false
-      matrix:
-        yii: ["2.0.56", "22.0.x-dev"]
-    uses: yii2-framework/actions/.github/workflows/phpunit.yml@4bd25373aa13fc03cc8407d4c2d6c125e51c5e37 # v2.0.10
-    with:
-      # HTML Purifier does not yet declare support for PHP 8.6.
-      composer-command: require yiisoft/yii2:${{ matrix.yii }} --ignore-platform-req=php+
-      composer-version: "2.11.4"
-      concurrency-group: phpunit-next-${{ matrix.yii }}-${{ github.workflow }}-${{ github.ref }}
-      coverage-driver: none
-      extensions: dom, filter, json, libxml, mbstring, openssl, pdo_sqlite, sodium, tokenizer, xmlwriter, zip, zlib
-      os: '["ubuntu-latest"]'
-      php-version: "[8.6]"
+    secrets:
+      CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}

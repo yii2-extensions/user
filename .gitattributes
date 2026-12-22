@@ -38,6 +38,7 @@
 /.gitattributes                 export-ignore
 /.github                        export-ignore
 /.gitignore                     export-ignore
+/.gitleaksignore                export-ignore
 /.nvmrc                         export-ignore
 /.phpunit.cache                 export-ignore
 /.styleci.yml                   export-ignore
@@ -48,6 +49,7 @@
 /composer.lock                  export-ignore
 /docs                           export-ignore
 /ecs.php                        export-ignore
+/infection.json*                export-ignore
 /internal                       export-ignore
 /phpstan*.neon*                 export-ignore
 /phpunit.xml.dist               export-ignore

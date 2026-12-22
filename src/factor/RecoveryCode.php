@@ -38,7 +38,7 @@ final class RecoveryCode extends RegistrationRecord
         $code = strtoupper(trim($input));
 
         return preg_match('/\A[0-9A-F]{8}(?:-[0-9A-F]{8}){3}\z/', $code) === 1
-            && self::deleteAll(['account_id' => $id, 'digest' => self::digest($id, $code)]) === 1;
+            && self::deleteAll(['digest' => self::digest($id, $code)]) === 1;
     }
 
     /**

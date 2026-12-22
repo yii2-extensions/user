@@ -73,6 +73,18 @@ abstract class ConfirmationTestCase extends DatabaseTestCase
     }
 
     /**
+     * Requests another link through the service, which records each delivery on this test case.
+     *
+     * @param string $email Address submitted to the resend form.
+     */
+    final protected function resend(string $email): void
+    {
+        $this
+            ->confirmation
+            ->resend($email);
+    }
+
+    /**
      * Counts rows under the test prefix after the transaction has closed.
      *
      * @param string $table Logical table name without the prefix.
@@ -121,7 +133,14 @@ abstract class ConfirmationTestCase extends DatabaseTestCase
      */
     final protected function token(int $message = 0): string
     {
-        parse_str((string) parse_url($this->deliveries[$message]['url'], PHP_URL_QUERY), $query);
+        $delivery = $this->deliveries[$message] ?? null;
+
+        self::assertNotNull(
+            $delivery,
+            'The requested delivery must exist.',
+        );
+
+        parse_str((string) parse_url($delivery['url'], PHP_URL_QUERY), $query);
 
         $token = $query['token'] ?? null;
 

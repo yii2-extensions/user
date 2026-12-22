@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace yii2\extensions\user\tests\support;
 
 use SensitiveParameter;
-use Yii;
 use yii\helpers\FileHelper;
 use yii\web\{Application, Request, Response};
 use yii2\extensions\user\AccountsModule;
@@ -76,9 +75,15 @@ abstract class WebTestCase extends DatabaseTestCase implements LoginAdmission
 
         $request->setBodyParams($body ?? []);
 
-        return $this
+        $result = $this
             ->app
             ->runAction("people/{$route}");
+
+        if (!is_string($result) && !$result instanceof Response) {
+            self::fail('The mounted action must return a page or a response.');
+        }
+
+        return $result;
     }
 
     /**
@@ -99,11 +104,45 @@ abstract class WebTestCase extends DatabaseTestCase implements LoginAdmission
             $result->getStatusCode(),
             'Follow-up requests must use GET.',
         );
+        $location = $result->getHeaders()->get('Location');
+
+        self::assertIsString(
+            $location,
+            'The redirect must name its target.',
+        );
         self::assertSame(
             '/people/' . $route,
-            parse_url($result->getHeaders()->get('Location'), PHP_URL_PATH),
+            parse_url($location, PHP_URL_PATH),
             'The redirect must stay on the intended module route.',
         );
+    }
+
+    /**
+     * Dispatches a request that must render a page instead of redirecting.
+     *
+     * @param string $route Local action ID.
+     * @param array<string, mixed>|null $body Form fields, or `null` for GET.
+     * @param array<string, mixed> $query Query parameters in the request URL.
+     * @param bool $csrf Whether to submit the session's CSRF token.
+     *
+     * @return string Page markup from the mounted action.
+     */
+    final protected function page(
+        string $route,
+        #[SensitiveParameter]
+        array|null $body = null,
+        #[SensitiveParameter]
+        array $query = [],
+        bool $csrf = true,
+    ): string {
+        $result = $this->dispatch($route, $body, $query, $csrf);
+
+        self::assertIsString(
+            $result,
+            'The mounted action must render a page.',
+        );
+
+        return $result;
     }
 
     /**
@@ -176,9 +215,17 @@ abstract class WebTestCase extends DatabaseTestCase implements LoginAdmission
             ],
         );
 
-        $this->module = $this
+        $module = $this
             ->app
             ->getModule('people');
+
+        self::assertInstanceOf(
+            AccountsModule::class,
+            $module,
+            'The test application must mount the accounts module.',
+        );
+
+        $this->module = $module;
     }
 
     /**
@@ -204,7 +251,9 @@ abstract class WebTestCase extends DatabaseTestCase implements LoginAdmission
     protected function tearDown(): void
     {
         try {
-            Yii::$app?->getSession()->close();
+            if (isset($this->app)) {
+                $this->app->getSession()->close();
+            }
 
             if (isset($this->runtime)) {
                 FileHelper::removeDirectory($this->runtime);

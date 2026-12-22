@@ -1,0 +1,56 @@
+<svg viewBox="0 0 1200 380" width="100%" height="340" xmlns="http://www.w3.org/2000/svg">
+    <style>
+        text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+        .box-bg { fill: #e6f4ea; stroke: #a7cdb3; stroke-width: 1; }
+        .title { font-weight: 700; font-size: 16px; fill: #1a202c; }
+        .content { font-size: 13px; fill: #4a5568; }
+    </style>
+
+    <g>
+        <rect class="box-bg" x="20" y="20" width="570" height="100" rx="6"/>
+        <rect x="20" y="20" width="4" height="100" fill="#1f883d"/>
+        <text class="title" x="40" y="50">Registration and confirmation</text>
+        <text class="content" x="40" y="78">Atomic registration with neutral receipts for duplicates</text>
+        <text class="content" x="40" y="98">Email proof before the first sign-in</text>
+    </g>
+
+    <g>
+        <rect class="box-bg" x="610" y="20" width="570" height="100" rx="6"/>
+        <rect x="610" y="20" width="4" height="100" fill="#1f883d"/>
+        <text class="title" x="630" y="50">Sign-in and recovery</text>
+        <text class="content" x="630" y="78">Argon2id passwords behind a host admission policy</text>
+        <text class="content" x="630" y="98">Reset links rotate the session key</text>
+    </g>
+
+    <g>
+        <rect class="box-bg" x="20" y="140" width="570" height="100" rx="6"/>
+        <rect x="20" y="140" width="4" height="100" fill="#1f883d"/>
+        <text class="title" x="40" y="170">Two-step verification</text>
+        <text class="content" x="40" y="198">TOTP authenticator with encrypted seeds</text>
+        <text class="content" x="40" y="218">Eight single-use recovery codes</text>
+    </g>
+
+    <g>
+        <rect class="box-bg" x="610" y="140" width="570" height="100" rx="6"/>
+        <rect x="610" y="140" width="4" height="100" fill="#1f883d"/>
+        <text class="title" x="630" y="170">Staff controls</text>
+        <text class="content" x="630" y="198">Block, unblock and reset through Yii RBAC</text>
+        <text class="content" x="630" y="218">Every change rechecks the operator’s password</text>
+    </g>
+
+    <g>
+        <rect class="box-bg" x="20" y="260" width="570" height="100" rx="6"/>
+        <rect x="20" y="260" width="4" height="100" fill="#1f883d"/>
+        <text class="title" x="40" y="290">Profiles and email changes</text>
+        <text class="content" x="40" y="318">Owner-editable public profile</text>
+        <text class="content" x="40" y="338">A new address applies only after its mailbox proves the link</text>
+    </g>
+
+    <g>
+        <rect class="box-bg" x="610" y="260" width="570" height="100" rx="6"/>
+        <rect x="610" y="260" width="4" height="100" fill="#1f883d"/>
+        <text class="title" x="630" y="290">PHP 8.3+</text>
+        <text class="content" x="630" y="318">Supports Yii 2.0.56 and Yii 22.0</text>
+        <text class="content" x="630" y="338">SQLite, MySQL, MariaDB, PostgreSQL, SQL Server and Oracle</text>
+    </g>
+</svg>

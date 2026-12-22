@@ -1,0 +1,84 @@
+<?php
+
+declare(strict_types=1);
+
+namespace yii2\extensions\user\storage;
+
+use RuntimeException;
+
+use function is_int;
+use function is_string;
+use function preg_match;
+
+/**
+ * Reads typed values from an untyped database row and fails on a value the account schema cannot produce.
+ */
+final class Row
+{
+    /**
+     * Reads a primary or foreign key as the driver returned it.
+     *
+     * @param array<array-key, mixed> $row Row fetched as an array.
+     * @param string $column Selected column name.
+     *
+     * @throws RuntimeException if the column is missing or holds neither an integer nor a string.
+     */
+    public static function id(array $row, string $column): int|string
+    {
+        $value = $row[$column] ?? null;
+
+        if (!is_int($value) && !is_string($value)) {
+            throw new RuntimeException(
+                'The account storage returned an unexpected value.',
+            );
+        }
+
+        return $value;
+    }
+
+    /**
+     * Reads an integer column. Drivers that return numbers as text must return a plain decimal string.
+     *
+     * @param array<array-key, mixed> $row Row fetched as an array.
+     * @param string $column Selected column name.
+     *
+     * @throws RuntimeException if the column is missing or does not hold an integer.
+     */
+    public static function int(array $row, string $column): int
+    {
+        $value = $row[$column] ?? null;
+
+        if (is_int($value)) {
+            return $value;
+        }
+
+        if (!is_string($value) || preg_match('/\A-?[0-9]{1,18}\z/', $value) !== 1) {
+            throw new RuntimeException(
+                'The account storage returned an unexpected value.',
+            );
+        }
+
+        return (int) $value;
+    }
+
+    /**
+     * Reads a text column that the schema declares as not nullable.
+     *
+     * @param array<array-key, mixed> $row Row fetched as an array.
+     * @param string $column Selected column name.
+     *
+     * @throws RuntimeException if the column is missing or does not hold a string.
+     */
+    public static function string(array $row, string $column): string
+    {
+        $value = $row[$column] ?? null;
+
+        if (!is_string($value)) {
+            throw new RuntimeException(
+                'The account storage returned an unexpected value.',
+            );
+        }
+
+        return $value;
+    }
+}

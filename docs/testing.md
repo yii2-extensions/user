@@ -2,7 +2,7 @@
 
 This package provides [Composer](https://getcomposer.org/) scripts for local validation.
 
-Tool references for development and CI follow.
+Tool references:
 
 - [actionlint](https://github.com/rhysd/actionlint) validates GitHub Actions workflows.
 - [codespell](https://github.com/codespell-project/codespell) checks spelling.
@@ -10,6 +10,7 @@ Tool references for development and CI follow.
 - [Easy Coding Standard (ECS)](https://github.com/easy-coding-standard/easy-coding-standard) checks coding style.
 - [EditorConfig Checker](https://github.com/editorconfig-checker/editorconfig-checker) checks file formatting.
 - [Gitleaks](https://github.com/gitleaks/gitleaks) checks for exposed secrets.
+- [Infection](https://infection.github.io/) runs mutation testing.
 - [markdownlint-cli2](https://github.com/DavidAnson/markdownlint-cli2) checks Markdown structure.
 - [PHPStan](https://phpstan.org/) checks types and control flow.
 - [PHPUnit](https://phpunit.de/) runs the test suite.
@@ -31,28 +32,26 @@ Run `composer ecs-check` to check the shared PHP Forge coding standard. Use `com
 
 Start an empty, disposable database. Use a dedicated test account with schema privileges on that database only. Set
 `YII_USER_TEST_DSN`, `YII_USER_TEST_USERNAME` and `YII_USER_TEST_PASSWORD` in the test environment. Explicitly set
-`YII_USER_TEST_ISOLATED=1` after checking the target. Run `composer test -- --group database` once per service. The
+`YII_USER_TEST_ISOLATED=1` after checking the target. Run `composer tests -- --group database` once per service. The
 tests create and drop tables under random prefixes. Never point them at an application database. Remove the environment
 variables and dispose of each service after the run.
 
-Each CLI subprocess must load the driver's PHP extension. Configure this in the test environment's PHP ini. The account
-import fixture always uses SQLite for the source. The destination uses the selected service. MySQL and MariaDB share a
-PDO driver and require separate runs.
+Each CLI subprocess must load the driver's PHP extension. Configure this in the test environment's PHP ini. MySQL and
+MariaDB share a PDO driver and require separate runs.
 
 Test classes declare their groups with `#[Group(...)]` attributes. Each portable class carries `database` and the driver
 group named by the `YII_USER_TEST_DRIVER` constant, which `tests/bootstrap.php` derives from `YII_USER_TEST_DSN`
 (`sqlite` when the DSN is unset). Use the driver column below as the group, for example
-`composer test -- --group pgsql`. A server driver group that does not match the DSN selects no case, so the run fails
+`composer tests -- --group pgsql`. A server driver group that does not match the DSN selects no case, so the run fails
 with an empty suite. `RegistrationSqliteTest` and `ConfirmationSqliteTest` simulate storage failures with SQLite
 triggers and deferred constraints. They carry only the `sqlite` group and always use a private in-memory SQLite
 database. With a server DSN, `--group sqlite` therefore still runs these two classes and passes without confirming that
-the group matches the DSN. Leave the DSN unset and run `composer test` to run every case on SQLite.
+the group matches the DSN. Leave the DSN unset and run `composer tests` to run every case on SQLite.
 
 The main build targets SQLite on PHP 8.3, 8.4, 8.5 and 8.6. The MySQL, MariaDB, PostgreSQL, SQL Server and Oracle
 workflows each call the shared Yii database workflow on PHP 8.3, 8.5 and 8.6. Each job provisions a disposable service
-and selects its driver group. The PHP 8.6 jobs are required like the others; see [PHP 8.6](#php-86). Every build,
-PHPStan, ECS and dependency-check job runs once with `yiisoft/yii2` 2.0.56 and once with 22.0.x-dev, selected with
-`composer require yiisoft/yii2:<version>` or `composer update --with`. Locally,
+and selects its driver group. Every build, PHPStan, ECS and dependency-check job runs once with `yiisoft/yii2` 2.0.56
+and once with 22.0.x-dev, selected with `composer require yiisoft/yii2:<version>` or `composer update --with`. Locally,
 `composer update --with yiisoft/yii2:2.0.56` selects Yii 2.0, which installs its Bower assets from the Asset Packagist
 repository declared in `composer.json`.
 
@@ -76,70 +75,93 @@ Composer 2.11.4 executable. Separately, `require-dev` sets a floor of 2.11.4 for
 Foxy. After a local resolution, use `composer why composer/composer` and `composer audit` to inspect the development
 dependencies.
 
-## Local verification
+## Mutation testing (Infection)
 
-This revision passed the complete suite on SQLite with PHP 8.6.0, once with `yiisoft/yii2` 2.0.56 and once with
-22.0.x-dev. The MySQL, MariaDB, PostgreSQL, SQL Server and Oracle groups run in the hosted database workflows; run them
-locally as described in [Database testing](#database-testing) before relying on a change to the portable cases. Without
-a committed lock, a clean checkout resolves the current PHPUnit 12.5 release and Yii revision. Hosted jobs can use
-different runners or newer service images.
+Run mutation testing.
 
-## PHP 8.6
-
-Yii 2.0.56 requires HTML Purifier `^4.17` and Yii 22.0 requires `^4.19`. Version 4.19.1 declares PHP support through
-8.5. The test, database, ECS, PHPStan and dependency-check jobs therefore resolve PHP 8.6 dependencies with the
-following Composer option. The shared workflows offer no non-blocking mode, so a failing PHP 8.6 job fails the workflow
-like any other version. Use the same option for a local PHP 8.6 checkout.
-
-```shell
-composer update --ignore-platform-req=php+
-composer test
-composer check-platform-reqs
+```bash
+composer mutation
 ```
 
-The option skips PHP upper bounds for this resolution. Composer still checks PHP minimums and required extensions.
-Expect `check-platform-reqs` to report the HTML Purifier constraint until upstream support changes. Keep the normal
-Composer checks on the other PHP versions.
+Run mutation testing with PHPStan static analysis enabled.
+
+```bash
+composer mutation-static
+```
+
+Infection runs the `sqlite` group, so it needs no database service. CI enforces the thresholds in `infection.json5`:
+every mutant in code that SQLite executes must be detected, and the overall score has a floor of 98% because the
+branches for the other engines run only in the database workflows.
+
+PHP must not serve cached bytecode to the mutant processes. Infection starts each mutant in a new PHP process, so an
+option passed with `-d` to the parent does not reach them. If the CLI enables OPcache with a file cache, disable it
+through an INI file that every PHP process loads. Keep the file in a private directory, and append that directory to the
+current scan path: an empty first entry stands for the default directories.
+
+```bash
+(
+    ini_dir="$(mktemp -d)" || exit 1
+    trap 'rm -r "$ini_dir"' EXIT
+    echo 'opcache.enable_cli=0' > "$ini_dir/opcache.ini"
+    PHP_INI_SCAN_DIR="${PHP_INI_SCAN_DIR:-}:$ini_dir" composer mutation
+)
+```
+
+The subshell returns the exit status of the mutation run, and its trap removes the directory whether the run passes or
+fails.
 
 ## Repository quality checks
 
-The shared [Yii framework quality workflow](https://github.com/yii2-framework/actions) runs actionlint, codespell,
-EditorConfig Checker, markdownlint-cli2, Prettier and yamllint. The [quality caller](../.github/workflows/quality.yml)
-pins the revision. Each action uses its own default configuration.
+CI runs actionlint, codespell, EditorConfig Checker, markdownlint-cli2, Prettier and yamllint through the shared
+[yii2-framework/actions](https://github.com/yii2-framework/actions) quality workflow, at the version pinned in
+`.github/workflows/quality.yml`. Each tool uses the default configuration stored beside its action in that repository.
 
-`.editorconfig` sets the charset, line endings, indentation and whitespace rules. The pinned
-[Prettier configuration](https://github.com/yii2-framework/actions/blob/4bd25373aa13fc03cc8407d4c2d6c125e51c5e37/actions/prettier/quality.json)
-wraps Markdown prose at 120 columns (`proseWrap: always`) and preserves line breaks in `CHANGELOG.md`. Use a local copy
-of that configuration and put actionlint and ShellCheck on `PATH`.
+`.editorconfig` covers charset, line endings, indentation and trailing whitespace only. Prettier takes the remaining
+rules from the shared
+[`actions/prettier/quality.json`](https://github.com/yii2-framework/actions/blob/main/actions/prettier/quality.json):
+Markdown wraps prose at 120 columns (`proseWrap: always`), and `CHANGELOG.md` keeps its line breaks. To check formatting
+before pushing, pass a copy of that file to Prettier.
 
-```shell
+```bash
 prettier --check --config /path/to/quality.json '**/*.md' '**/*.{yml,yaml}'
+```
+
+Make actionlint and ShellCheck available on `PATH` to lint workflows locally.
+
+```bash
 composer actionlint
 ```
 
 ## Static analysis (PHPStan)
 
-Run `composer phpstan` to analyze `src/` at level 5 using the Yii extension and test application configuration.
+Run `composer static` to analyze `src/` and `tests/` at the maximum level with strict rules, using the Yii extension and
+the test application configuration.
 
 ## Unit tests (PHPUnit)
 
-For PHP 8.3–8.5 use a clean checkout with the [runtime requirements](installation.md), PDO SQLite, a writable temporary
+Use a clean checkout with the [runtime requirements](installation.md#requirements), PDO SQLite, a writable temporary
 directory and PHP CLI subprocesses enabled. The default suite creates disposable in-memory databases. Concurrent tests
-use a private SQLite file shared by two processes. Mail goes to a synthetic mailbox. For PHP 8.6 use the
-[PHP 8.6 setup](#php-86).
+use a private SQLite file shared by two processes. Mail goes to a synthetic mailbox.
 
 ```shell
 composer install
-composer test
+composer tests
+```
+
+The build workflow collects line coverage of `src/` with PCOV and uploads it to Codecov. To see the same figures
+locally, enable PCOV and ask PHPUnit for a text report.
+
+```shell
+php -d pcov.enabled=1 vendor/bin/phpunit --coverage-text --only-summary-for-coverage-text
 ```
 
 The `database` group installs the migration, reverses it and reinstalls it with the same prefix. Separate tests check
 transaction rollback on failed writes, foreign keys and normalized uniqueness. On SQLite and Oracle the suite checks
 that ActiveRecord omits the identity ID, receives a generated key and uses it for the related account.
 
-The group also covers credential redaction, registration, confirmation, reset, mailbox changes, profile editing, account
-import, authenticator and recovery, staff permissions and concurrent requests. The functional tests dispatch the module
-routes through a Yii web application.
+The group also covers credential redaction, registration, confirmation, reset, mailbox changes, profile editing,
+authenticator and recovery, staff permissions and concurrent requests. The functional tests dispatch the module routes
+through a Yii web application.
 
 ## Web application checks
 
@@ -151,17 +173,28 @@ JavaScript disabled. Review staff visibility and use a disposable target to chec
 
 ## Workflow security checks
 
-The shared [PHP Forge security workflow](https://github.com/php-forge/actions) runs Zizmor and conditionally runs
-Gitleaks. The Gitleaks step requires the `GITLEAKS_LICENSE` secret and uses its default rules. See the pinned
-[security caller](../.github/workflows/security.yml).
+CI runs zizmor and Gitleaks through the shared security workflow. Gitleaks uses its default rules. The Gitleaks scan
+requires `GITLEAKS_LICENSE` in the workflow.
+
+Make zizmor available on `PATH` to audit the workflows locally with the same pedantic persona.
+
+```bash
+composer zizmor
+```
+
+Zizmor needs GitHub API access for its online audits. Use the offline flag to run without API access.
+
+```bash
+composer zizmor -- --offline
+```
 
 ## Passing extra arguments
 
 Pass arguments after `--` to select the database group or a single test class.
 
 ```shell
-composer test -- --group database
-composer test -- --filter AccountConcurrencyTest
+composer tests -- --group database
+composer tests -- --filter AccountConcurrencyTest
 ```
 
 [Back to documentation](../README.md#documentation)

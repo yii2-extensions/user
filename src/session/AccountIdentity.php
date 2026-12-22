@@ -11,6 +11,7 @@ use yii\db\{Connection, Query};
 use yii\web\{Application, IdentityInterface};
 use yii2\extensions\user\registration\RegistrationCommand;
 
+use function is_array;
 use function is_int;
 use function is_string;
 
@@ -82,10 +83,11 @@ final readonly class AccountIdentity implements IdentityInterface
         if ($identity !== null && $app instanceof Application && $app->getSession()->getIsActive()) {
             $user = $app->getUser();
             $session = $app->getSession();
+            $stored = $session->get($user->idParam);
 
             // Reject revoked sessions here, before Yii can interpolate a stale auth key into its warning.
             if (
-                (string) $session->get($user->idParam) === (string) $id
+                (is_int($stored) || is_string($stored)) && (string) $stored === (string) $id
                 && !$identity->validateAuthKey($session->get($user->authKeyParam))
             ) {
                 return null;
@@ -109,7 +111,7 @@ final readonly class AccountIdentity implements IdentityInterface
     /**
      * Constructs an identity from a database row.
      *
-     * @param array<string, mixed> $row A database row with `id` and `auth_key`.
+     * @param array<array-key, mixed> $row A database row with `id` and `auth_key`.
      *
      * @return self|null The identity, or `null` if the ID or authentication key is invalid.
      */
@@ -153,7 +155,7 @@ final readonly class AccountIdentity implements IdentityInterface
     {
         $row = self::activeRecords()->andWhere(['i.id' => $id])->one(RegistrationCommand::connectionFor($db));
 
-        return $row === false ? null : self::fromRow($row);
+        return is_array($row) ? self::fromRow($row) : null;
     }
 
     /**

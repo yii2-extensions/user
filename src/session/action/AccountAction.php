@@ -17,6 +17,8 @@ use yii2\extensions\user\storage\Attempt;
 
 use function in_array;
 use function preg_match;
+use function strrpos;
+use function substr;
 
 /**
  * Applies shared host checks to the account actions hosted by {@see AccountController}.
@@ -25,6 +27,15 @@ use function preg_match;
  */
 abstract class AccountAction extends Action
 {
+    /**
+     * Handles the request dispatched to this action.
+     *
+     * Yii invokes `run()` by name, so the declaration keeps every account action public and parameterless.
+     *
+     * @return Response|string Rendered page, or a response such as a redirect.
+     */
+    abstract public function run(): Response|string;
+
     /**
      * Resolves the module that owns the account route through the hosting controller.
      *
@@ -35,6 +46,23 @@ abstract class AccountAction extends Action
     final protected function accountsModule(): AccountsModule
     {
         return $this->accountController()->module;
+    }
+
+    /**
+     * Returns the module-local ID of this action.
+     *
+     * Yii 22.0 declares {@see \yii\base\Action::$id} as nullable, so the ID is read from the unique route, which is a
+     * string on both supported Yii lines.
+     */
+    final protected function actionId(): string
+    {
+        $route = $this->getUniqueId();
+
+        $separator = strrpos($route, '/');
+
+        return $separator === false
+            ? $route
+            : substr($route, $separator + 1);
     }
 
     /**
@@ -134,11 +162,15 @@ abstract class AccountAction extends Action
         $confirmation = $this->accountsModule()->createConfirmation($app);
 
         if ($confirmation === null) {
-            throw new NotFoundHttpException('Email confirmation is not available.');
+            throw new NotFoundHttpException(
+                'Email confirmation is not available.',
+            );
         }
 
         if (!$app->getUser()->getIsGuest()) {
-            throw new ForbiddenHttpException('Email confirmation is only available to guests.');
+            throw new ForbiddenHttpException(
+                'Email confirmation is only available to guests.',
+            );
         }
 
         return $confirmation;
@@ -153,8 +185,10 @@ abstract class AccountAction extends Action
     {
         $app = $this->application();
 
-        if (!Attempt::take($app->getDb(), 'browser:' . $this->id . ':' . $app->getRequest()->getUserIP(), 30, 60)) {
-            throw new TooManyRequestsHttpException('Please wait before trying again.');
+        if (!Attempt::take($app->getDb(), "browser:{$this->id}:" . $app->getRequest()->getUserIP(), 30, 60)) {
+            throw new TooManyRequestsHttpException(
+                'Please wait before trying again.',
+            );
         }
     }
 
@@ -168,7 +202,9 @@ abstract class AccountAction extends Action
         $identity = $this->application()->getUser()->getIdentity();
 
         if (!$identity instanceof AccountIdentity) {
-            throw new UnauthorizedHttpException('Sign in first.');
+            throw new UnauthorizedHttpException(
+                'Sign in first.',
+            );
         }
 
         return $identity;
@@ -185,8 +221,11 @@ abstract class AccountAction extends Action
         $module = $this->accountsModule();
 
         return $this->renderAccountPage(
-            $module->views[$this->id] ?? __DIR__ . '/../views/' . $this->id . '.php',
-            ['title' => $title, 'actionUrl' => $this->url($this->id), ...$values],
+            $module->views[$this->actionId()] ?? __DIR__ . '/../views/' . $this->actionId() . '.php',
+            [
+                'title' => $title,
+                'actionUrl' => $this->url($this->actionId()), ...$values,
+            ],
             $title,
         );
     }
@@ -215,7 +254,10 @@ abstract class AccountAction extends Action
 
         return $view->renderFile(
             Yii::getAlias($this->accountsModule()->viewLayout ?? __DIR__ . '/../views/layout.php'),
-            ['content' => $content, 'title' => $title],
+            [
+                'content' => $content,
+                'title' => $title,
+            ],
             $this,
         );
     }
@@ -228,7 +270,9 @@ abstract class AccountAction extends Action
     final protected function requireGuest(): void
     {
         if (!$this->application()->getUser()->getIsGuest()) {
-            throw new ForbiddenHttpException('Sign out before using this account link.');
+            throw new ForbiddenHttpException(
+                'Sign out before using this account link.',
+            );
         }
     }
 
@@ -239,7 +283,7 @@ abstract class AccountAction extends Action
      */
     final protected function route(string|null $action = null): string
     {
-        return $this->accountsModule()->getUniqueId() . '/' . ($action ?? $this->id);
+        return $this->accountsModule()->getUniqueId() . '/' . ($action ?? $this->actionId());
     }
 
     /**
@@ -255,7 +299,9 @@ abstract class AccountAction extends Action
             $module->loginAdmission === null
             || preg_match('/\A\/[a-zA-Z0-9_-]+(?:\/[a-zA-Z0-9_-]+)*\z/', $module->signedInRoute) !== 1
         ) {
-            throw new InvalidConfigException('Configure an account login admission policy and a local signed-in route.');
+            throw new InvalidConfigException(
+                'Configure an account login admission policy and a local signed-in route.',
+            );
         }
 
         return $this->application()->getUrlManager()->createUrl([$module->signedInRoute]);
@@ -269,7 +315,7 @@ abstract class AccountAction extends Action
      */
     final protected function url(string $route, array $params = []): string
     {
-        return $this->application()->getUrlManager()->createUrl(['/' . $this->route($route), ...$params]);
+        return $this->application()->getUrlManager()->createUrl([$this->route($route), ...$params]);
     }
 
     /**

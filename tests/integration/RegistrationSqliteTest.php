@@ -11,8 +11,9 @@ use RuntimeException;
 use SensitiveParameter;
 use SensitiveParameterValue;
 use Yii;
+use yii\base\InvalidConfigException;
 use yii\log\Logger;
-use yii2\extensions\user\registration\Registration;
+use yii2\extensions\user\registration\{Registration, RegistrationCommand};
 use yii2\extensions\user\tests\support\DatabaseTestCase;
 
 use function is_string;
@@ -169,6 +170,45 @@ final class RegistrationSqliteTest extends DatabaseTestCase
         );
     }
 
+    public function testThrowInvalidConfigExceptionWhenTheAccountDoesNotReferenceItsIdentity(): void
+    {
+        // SQLite repoints the account's foreign key at the renamed table, leaving the identity table unreferenced.
+        $this
+            ->db
+            ->createCommand()
+            ->renameTable('{{%identity}}', '{{%identity_moved}}')
+            ->execute();
+
+        RegistrationCommand::connectionFor($this->db)->getSchema()->refresh();
+
+        try {
+            $this->expectException(InvalidConfigException::class);
+            $this->expectExceptionMessage(
+                'The account must reference its identity.',
+            );
+
+            (new Registration($this->db))->accept(
+                'test_person',
+                'person@example.test',
+                'synthetic registration phrase',
+            );
+        } finally {
+            self::assertSame(
+                0,
+                (int) $this->rows('identity_moved')->count('*', $this->db),
+                'No identity may be stored.',
+            );
+
+            $this
+                ->db
+                ->createCommand()
+                ->renameTable('{{%identity_moved}}', '{{%identity}}')
+                ->execute();
+
+            RegistrationCommand::connectionFor($this->db)->getSchema()->refresh();
+        }
+    }
+
     public function testThrowRuntimeExceptionWhenSqliteRejectsTheCommit(): void
     {
         $pdo = $this
@@ -251,6 +291,12 @@ final class RegistrationSqliteTest extends DatabaseTestCase
                 '/:\w+|\?/',
                 $sql,
                 'Insert diagnostics must use placeholders.',
+            );
+
+            self::assertArrayHasKey(
+                1,
+                $table,
+                'The insert pattern must capture its table name.',
             );
 
             $inserts[$table[1]][$level] = true;

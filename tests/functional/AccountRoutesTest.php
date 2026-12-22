@@ -9,10 +9,17 @@ use DOMXPath;
 use PHPUnit\Framework\Attributes\{Group, PreserveGlobalState, RunTestsInSeparateProcesses};
 use Yii;
 use yii\helpers\FileHelper;
-use yii\web\{BadRequestHttpException, TooManyRequestsHttpException, UnauthorizedHttpException};
+use yii\web\{
+    BadRequestHttpException,
+    ForbiddenHttpException,
+    NotFoundHttpException,
+    TooManyRequestsHttpException,
+    UnauthorizedHttpException,
+    User,
+    UserEvent,
+};
 use yii2\extensions\user\AccountsModule;
-use yii2\extensions\user\adoption\AccountImporter;
-use yii2\extensions\user\tests\support\{AccountSnapshot, WebTestCase};
+use yii2\extensions\user\tests\support\WebTestCase;
 
 /**
  * Functional tests for the sign-in, recovery, email and profile routes of {@see AccountsModule}.
@@ -23,84 +30,6 @@ use yii2\extensions\user\tests\support\{AccountSnapshot, WebTestCase};
 #[PreserveGlobalState(false)]
 final class AccountRoutesTest extends WebTestCase
 {
-    public function testChangeProfileAndVerifyEmailUnderAnAdoptedIdentity(): void
-    {
-        (new AccountImporter(AccountSnapshot::create(), $this->db))->import();
-
-        $this->expectRoute(
-            $this->dispatch('login', ['username' => 'member', 'password' => self::PASSWORD]),
-            'security',
-        );
-
-        $hash = $this
-            ->rows('account')
-            ->select('password_hash')
-            ->where(['id' => 47])
-            ->scalar($this->db);
-
-        self::assertSame(
-            'argon2id',
-            password_get_info($hash)['algoName'],
-            'Login must upgrade the old Argon2i hash.',
-        );
-        self::assertStringContainsString(
-            'Sam',
-            $this->dispatch('profile'),
-            'The profile must include the adopted name.',
-        );
-
-        $this->expectRoute(
-            $this->dispatch('profile', ['profile' => ['first_name' => 'River']]),
-            'profile',
-        );
-
-        self::assertStringContainsString(
-            'River',
-            $this->dispatch('profile'),
-            'The new name must be visible after save.',
-        );
-        self::assertStringContainsString(
-            'current-password',
-            $this->dispatch('email'),
-            'Changing email needs a password.',
-        );
-
-        $this->expectRoute(
-            $this->dispatch('email', ['email' => 'new@example.test', 'password' => self::PASSWORD]),
-            'email',
-        );
-
-        self::assertCount(
-            1,
-            $this->mail->messages,
-            'Only the proposed address must receive a link.',
-        );
-
-        $link = ['token' => $this->mail->messages[0]['token']];
-
-        $markup = $this->dispatch('verify-email', query: $link);
-
-        self::assertStringContainsString(
-            '/people/verify-email',
-            $markup,
-            'The verification form must use its local route.',
-        );
-        self::assertFalse(
-            $this->app->getUser()->getIsGuest(),
-            'Opening the link must preserve the session.',
-        );
-
-        $this->expectRoute(
-            $this->dispatch('verify-email', $link),
-            'login',
-        );
-
-        self::assertTrue(
-            $this->app->getUser()->getIsGuest(),
-            'The changed address must end the previous session.',
-        );
-    }
-
     public function testEncodeHostileProfileValuesAndApplicationName(): void
     {
         $hostile = '<script>alert("x")</script>\' onmouseover="alert(1)"';
@@ -125,7 +54,7 @@ final class AccountRoutesTest extends WebTestCase
             'profile',
         );
 
-        $markup = $this->dispatch('profile');
+        $markup = $this->page('profile');
 
         self::assertStringNotContainsString(
             '<script>',
@@ -268,6 +197,42 @@ final class AccountRoutesTest extends WebTestCase
         );
     }
 
+    public function testOfferOnlyAllowlistedTextToAHostProfileViewAfterARejectedUpdate(): void
+    {
+        $directory = sys_get_temp_dir() . '/user-host-profile-' . bin2hex(random_bytes(12));
+
+        FileHelper::createDirectory($directory, 0o700);
+
+        $this
+            ->app
+            ->getUser()
+            ->switchIdentity($this->member());
+
+        try {
+            file_put_contents(
+                $directory . '/profile.php',
+                '<p id="host-fields"><?= yii\helpers\Html::encode(implode(",", array_keys($fields))) ?></p>',
+            );
+
+            Yii::setAlias('@hostProfile', $directory);
+
+            $this->module->views = ['profile' => '@hostProfile/profile.php'];
+
+            $markup = $this->page(
+                'profile',
+                ['profile' => ['bio' => 'Draft', 'timezone' => 'Nowhere/Invalid', 'id' => '9', 'location' => ['x']]],
+            );
+        } finally {
+            FileHelper::removeDirectory($directory);
+        }
+
+        self::assertSame(
+            'bio,timezone',
+            self::document($markup)->evaluate('string(//p[@id="host-fields"])'),
+            'A host view must receive only allowlisted text fields.',
+        );
+    }
+
     public function testRenderHostViewAndLayoutOverrides(): void
     {
         $directory = sys_get_temp_dir() . '/user-host-views-' . bin2hex(random_bytes(12));
@@ -289,7 +254,7 @@ final class AccountRoutesTest extends WebTestCase
             $this->module->views = ['recover' => '@hostViews/recover.php'];
             $this->module->viewLayout = '@hostViews/layout.php';
 
-            $markup = $this->dispatch('recover');
+            $markup = $this->page('recover');
         } finally {
             FileHelper::removeDirectory($directory);
         }
@@ -373,12 +338,12 @@ final class AccountRoutesTest extends WebTestCase
 
         self::assertStringContainsString(
             '/people/recover',
-            $this->dispatch('login'),
+            $this->page('login'),
             'Sign-in must offer recovery.',
         );
         self::assertStringContainsString(
             'name="email"',
-            $this->dispatch('recover'),
+            $this->page('recover'),
             'The request form needs an address.',
         );
 
@@ -395,7 +360,7 @@ final class AccountRoutesTest extends WebTestCase
 
         $link = ['token' => $this->mail->messages[0]['token']];
 
-        $markup = $this->dispatch('reset', query: $link);
+        $markup = $this->page('reset', query: $link);
 
         self::assertStringContainsString(
             'new-password',
@@ -416,12 +381,42 @@ final class AccountRoutesTest extends WebTestCase
         );
         self::assertStringContainsString(
             'Password updated',
-            $this->dispatch('reset'),
+            $this->page('reset'),
             'The clean URL must show a receipt.',
         );
         self::assertFalse(
             $this->rows('account_link')->exists($this->db),
             'The link must expire on the first reset.',
+        );
+    }
+
+    public function testShowTheProfileReceiptOnlyOnTheFirstPageAfterASave(): void
+    {
+        $this
+            ->app
+            ->getUser()
+            ->switchIdentity($this->member());
+
+        self::assertStringNotContainsString(
+            'Profile saved.',
+            $this->page('profile'),
+            'A profile that was not saved must not show a receipt.',
+        );
+
+        $this->expectRoute(
+            $this->dispatch('profile', ['profile' => ['first_name' => 'Sam']]),
+            'profile',
+        );
+
+        self::assertStringContainsString(
+            'Profile saved.',
+            $this->page('profile'),
+            'The page after a save must show the receipt.',
+        );
+        self::assertStringNotContainsString(
+            'Profile saved.',
+            $this->page('profile'),
+            'The receipt must be shown only once.',
         );
     }
 
@@ -438,6 +433,79 @@ final class AccountRoutesTest extends WebTestCase
             $this->app->getUser()->getIsGuest(),
             'The canonical account must be signed in.',
         );
+    }
+
+    public function testThrowForbiddenHttpExceptionWhenASignedInVisitorOpensAGuestLink(): void
+    {
+        $this
+            ->app
+            ->getUser()
+            ->switchIdentity($this->member());
+
+        $this->expectException(ForbiddenHttpException::class);
+        $this->expectExceptionMessage('Sign out before using this account link.');
+
+        $this->dispatch('recover');
+    }
+
+    public function testThrowForbiddenHttpExceptionWhenASignedInVisitorRequestsConfirmation(): void
+    {
+        $this
+            ->app
+            ->getUser()
+            ->switchIdentity($this->member());
+
+        $this->expectException(ForbiddenHttpException::class);
+        $this->expectExceptionMessage('Email confirmation is only available to guests.');
+
+        $this->dispatch('confirm');
+    }
+
+    public function testThrowForbiddenHttpExceptionWhenTheHostVetoesLogout(): void
+    {
+        $user = $this
+            ->app
+            ->getUser();
+
+        $user->switchIdentity($this->member());
+        $user->on(
+            User::EVENT_BEFORE_LOGOUT,
+            static function (UserEvent $event): void {
+                $event->isValid = false;
+            },
+        );
+
+        try {
+            $this->dispatch('logout', []);
+
+            self::fail(
+                'A vetoed logout must not redirect as if it succeeded.',
+            );
+        } catch (ForbiddenHttpException $exception) {
+            self::assertSame(
+                'Unable to sign out.',
+                $exception->getMessage(),
+                'The failure must report the refused logout.',
+            );
+            self::assertFalse(
+                $user->getIsGuest(),
+                'A vetoed logout must keep the session.',
+            );
+        }
+    }
+
+    public function testThrowNotFoundHttpExceptionWhenProfileEditingIsDisabled(): void
+    {
+        $this
+            ->app
+            ->getUser()
+            ->switchIdentity($this->member());
+
+        $this->module->enableProfile = false;
+
+        $this->expectException(NotFoundHttpException::class);
+
+        $this->dispatch('profile');
     }
 
     public function testThrowTooManyRequestsHttpExceptionWhenTheRouteLimitIsExhausted(): void
@@ -464,11 +532,124 @@ final class AccountRoutesTest extends WebTestCase
         $this->dispatch('recover', $request);
     }
 
+    public function testThrowUnauthorizedHttpExceptionForGuestAdministration(): void
+    {
+        $this->module->enableAdministration = true;
+
+        $this->expectException(UnauthorizedHttpException::class);
+        $this->expectExceptionMessage('Sign in first.');
+
+        $this->dispatch('admin');
+    }
+
+    public function testThrowUnauthorizedHttpExceptionForGuestLogout(): void
+    {
+        $this->expectException(UnauthorizedHttpException::class);
+        $this->expectExceptionMessage('Sign in first.');
+
+        $this->dispatch('logout', []);
+    }
+
     public function testThrowUnauthorizedHttpExceptionForGuestProfile(): void
     {
         $this->expectException(UnauthorizedHttpException::class);
 
         $this->dispatch('profile');
+    }
+
+    public function testUpgradeAnArgon2iHashThenChangeProfileAndVerifyEmail(): void
+    {
+        $id = $this
+            ->member()
+            ->getId();
+
+        $this
+            ->db
+            ->createCommand()
+            ->update('{{%account}}', ['password_hash' => password_hash(self::PASSWORD, 'argon2i')], ['id' => $id])
+            ->execute();
+        $this
+            ->db
+            ->createCommand()
+            ->insert('{{%profile}}', ['id' => $id, 'first_name' => 'Sam'])
+            ->execute();
+
+        $this->expectRoute(
+            $this->dispatch('login', ['username' => 'member', 'password' => self::PASSWORD]),
+            'security',
+        );
+
+        $hash = $this
+            ->rows('account')
+            ->select('password_hash')
+            ->where(['id' => $id])
+            ->scalar($this->db);
+
+        self::assertIsString(
+            $hash,
+            'The account must keep a password hash.',
+        );
+        self::assertSame(
+            'argon2id',
+            password_get_info($hash)['algoName'],
+            'Login must upgrade the old Argon2i hash.',
+        );
+        self::assertStringContainsString(
+            'Sam',
+            $this->page('profile'),
+            'The profile must include the stored name.',
+        );
+
+        $this->expectRoute(
+            $this->dispatch('profile', ['profile' => ['first_name' => 'River']]),
+            'profile',
+        );
+
+        self::assertStringContainsString(
+            'River',
+            $this->page('profile'),
+            'The new name must be visible after save.',
+        );
+        self::assertStringContainsString(
+            'current-password',
+            $this->page('email'),
+            'Changing email needs a password.',
+        );
+
+        $this->expectRoute(
+            $this->dispatch('email', ['email' => 'new@example.test', 'password' => self::PASSWORD]),
+            'email',
+        );
+
+        self::assertCount(
+            1,
+            $this->mail->messages,
+            'Only the proposed address must receive a link.',
+        );
+
+        $link = ['token' => $this->mail->messages[0]['token']];
+
+        $markup = $this->page('verify-email', query: $link);
+
+        self::assertStringContainsString(
+            '/people/verify-email',
+            $markup,
+            'The verification form must use its local route.',
+        );
+        self::assertFalse(
+            $this->app->getUser()->getIsGuest(),
+            'Opening the link must preserve the session.',
+        );
+
+        $this->expectRoute(
+            $this->dispatch('verify-email', $link),
+            'login',
+        );
+
+        self::assertTrue(
+            $this->app->getUser()->getIsGuest(),
+            'The changed address must end the previous session.',
+        );
     }
 
     /**
@@ -480,6 +661,11 @@ final class AccountRoutesTest extends WebTestCase
     {
         $document = new DOMDocument();
 
+        self::assertNotSame(
+            '',
+            $markup,
+            'The rendered account page must not be empty.',
+        );
         self::assertTrue(
             $document->loadHTML($markup, LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING),
             'The rendered account page must be parseable as HTML.',

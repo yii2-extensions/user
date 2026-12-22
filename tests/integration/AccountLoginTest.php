@@ -9,10 +9,11 @@ use DOMXPath;
 use PHPUnit\Framework\Attributes\{Group, PreserveGlobalState, RunTestsInSeparateProcesses, TestWith};
 use Yii;
 use yii\base\{InvalidConfigException, InvalidRouteException};
+use yii\console\Application as ConsoleApplication;
 use yii\helpers\{FileHelper, Url};
 use yii\i18n\PhpMessageSource;
 use yii\log\{Logger, Target};
-use yii\web\{Application, Controller, MethodNotAllowedHttpException, NotFoundHttpException};
+use yii\web\{Application, Controller, MethodNotAllowedHttpException, NotFoundHttpException, Response};
 use yii2\extensions\user\AccountsModule;
 use yii2\extensions\user\confirmation\ConfirmationDelivery;
 use yii2\extensions\user\session\{AccountController, AccountIdentity, LoginAdmission, LoginDecision};
@@ -53,7 +54,7 @@ final class AccountLoginTest extends DatabaseTestCase
         Yii::setLogger($logger);
 
         try {
-            $document = self::document($app->runAction('members/confirm'));
+            $document = self::document(self::render($app, 'members/confirm'));
         } finally {
             Yii::setLogger($previousLogger);
         }
@@ -85,7 +86,7 @@ final class AccountLoginTest extends DatabaseTestCase
 
         $request->setQueryParams([]);
 
-        $landing = self::document($app->runAction('members/confirm'));
+        $landing = self::document(self::render($app, 'members/confirm'));
 
         self::assertSame(
             200,
@@ -105,7 +106,7 @@ final class AccountLoginTest extends DatabaseTestCase
 
         $request->setQueryParams(['token' => 'incomplete']);
 
-        $invalid = self::document($app->runAction('members/confirm'));
+        $invalid = self::document(self::render($app, 'members/confirm'));
 
         self::assertSame(
             422,
@@ -148,12 +149,19 @@ final class AccountLoginTest extends DatabaseTestCase
             '.ua-account { color: navy; }',
         );
 
-        $app->getAssetManager()->bundles[AccountAsset::class] = [
+        $assetManager = $app->getAssetManager();
+
+        self::assertIsArray(
+            $assetManager->bundles,
+            'The asset manager must accept bundle overrides.',
+        );
+
+        $assetManager->bundles[AccountAsset::class] = [
             'sourcePath' => $theme,
             'css' => ['host.css'],
         ];
 
-        $document = self::document($app->runAction('account/login'));
+        $document = self::document(self::render($app, 'account/login'));
 
         self::assertSame(
             'es',
@@ -176,6 +184,11 @@ final class AccountLoginTest extends DatabaseTestCase
             'The sign-in page must link to exactly one stylesheet when the host overrides the account theme.',
         );
         $css = $document->evaluate('string(//link[@rel="stylesheet"]/@href)');
+
+        self::assertIsString(
+            $css,
+            'The stylesheet URL must be text.',
+        );
         self::assertStringStartsWith(
             '/test-assets/',
             $css,
@@ -245,6 +258,10 @@ final class AccountLoginTest extends DatabaseTestCase
 
         $css = $document->evaluate('string(//head/link[@rel="stylesheet"]/@href)');
 
+        self::assertIsString(
+            $css,
+            'The stylesheet URL must be text.',
+        );
         self::assertStringStartsWith(
             '/test-assets/',
             $css,
@@ -263,8 +280,8 @@ final class AccountLoginTest extends DatabaseTestCase
             true,
         );
 
-        $login = self::document($app->runAction('members/login'));
-        $register = self::document($app->runAction('members/register'));
+        $login = self::document(self::render($app, 'members/login'));
+        $register = self::document(self::render($app, 'members/register'));
 
         self::assertNotSame(
             '',
@@ -299,6 +316,10 @@ final class AccountLoginTest extends DatabaseTestCase
         foreach (['username', 'password'] as $field) {
             $description = $register->evaluate("string(//input[@name='$field']/@aria-describedby)");
 
+            self::assertIsString(
+                $description,
+                'The help text reference must be text.',
+            );
             self::assertNotSame(
                 '',
                 $description,
@@ -326,7 +347,7 @@ final class AccountLoginTest extends DatabaseTestCase
 
         $request->setHostInfo('https://accounts.example.test');
 
-        $document = self::document($app->runAction('members/resend'));
+        $document = self::document(self::render($app, 'members/resend'));
 
         self::assertSame(
             '/members/resend',
@@ -343,6 +364,11 @@ final class AccountLoginTest extends DatabaseTestCase
 
         $response = $app->runAction('members/resend');
 
+        self::assertInstanceOf(
+            Response::class,
+            $response,
+            'A resend submission must return a response.',
+        );
         self::assertSame(
             303,
             $response->getStatusCode(),
@@ -358,7 +384,7 @@ final class AccountLoginTest extends DatabaseTestCase
 
         $response->clear();
 
-        $receipt = self::document($app->runAction('members/resend'));
+        $receipt = self::document(self::render($app, 'members/resend'));
 
         self::assertSame(
             'If your account is awaiting confirmation, check your inbox for a confirmation link.',
@@ -392,6 +418,61 @@ final class AccountLoginTest extends DatabaseTestCase
         );
     }
 
+    /**
+     * Checks that the user component must keep sessions, skip automatic login and use the account identity.
+     *
+     * @param string $property User component property that the host changed.
+     * @param mixed $value Incompatible value of the property.
+     */
+    #[TestWith(['enableSession', false])]
+    #[TestWith(['enableAutoLogin', true])]
+    #[TestWith(['identityClass', 'app\\models\\User'])]
+    public function testThrowInvalidConfigExceptionForAnIncompatibleUserComponent(
+        string $property,
+        mixed $value,
+    ): void {
+        $app = $this->application();
+
+        Yii::configure($app->getUser(), [$property => $value]);
+
+        $this->expectException(InvalidConfigException::class);
+        $this->expectExceptionMessage(
+            'Configure the account Identity and session-only Yii User component.',
+        );
+
+        $app->runAction('account/login');
+    }
+
+    /**
+     * Checks that every non-standard CSRF setting of the request stops the action.
+     *
+     * @param string $property Request property that the host changed.
+     * @param mixed $value Incompatible value of the property.
+     */
+    #[TestWith(['enableCsrfValidation', false])]
+    #[TestWith(['validateCsrfHeaderOnly', true])]
+    #[TestWith(['csrfTokenSafeMethods', ['GET', 'HEAD', 'OPTIONS', 'POST']])]
+    public function testThrowInvalidConfigExceptionForNonStandardRequestCsrfSettings(
+        string $property,
+        mixed $value,
+    ): void {
+        $app = $this->application();
+
+        $request = $app->getRequest();
+
+        Yii::configure($request, [$property => $value]);
+
+        // Header-only validation lets a request reach the action only when it carries the header.
+        $request->getHeaders()->set('X-CSRF-Token', 'present');
+
+        $this->expectException(InvalidConfigException::class);
+        $this->expectExceptionMessage(
+            'Configure standard Yii CSRF token validation for account POST requests.',
+        );
+
+        $app->runAction('account/login');
+    }
+
     public function testThrowInvalidConfigExceptionWhenActionIsHostedOutsideTheAccountController(): void
     {
         $app = $this->application();
@@ -399,6 +480,18 @@ final class AccountLoginTest extends DatabaseTestCase
 
         $this->expectException(InvalidConfigException::class);
         $this->expectExceptionMessage('Host account actions in the AccountController of an AccountsModule.');
+
+        $action->runWithParams([]);
+    }
+
+    public function testThrowInvalidConfigExceptionWhenActionRunsOutsideAWebApplication(): void
+    {
+        new ConsoleApplication(['id' => 'account-console-test', 'basePath' => dirname(__DIR__)]);
+
+        $action = new LoginAction('login', new AccountController('account', new AccountsModule('account')));
+
+        $this->expectException(InvalidConfigException::class);
+        $this->expectExceptionMessage('Account actions require a Yii web application.');
 
         $action->runWithParams([]);
     }
@@ -454,12 +547,10 @@ final class AccountLoginTest extends DatabaseTestCase
         $_SERVER['REQUEST_METHOD'] = $method;
 
         try {
-            $app->runAction($route);
+            $this->expectException(MethodNotAllowedHttpException::class);
 
-            self::fail(
-                'The method must be rejected.',
-            );
-        } catch (MethodNotAllowedHttpException) {
+            $app->runAction($route);
+        } finally {
             self::assertSame(
                 $allowed,
                 $app->getResponse()->getHeaders()->get('Allow'),
@@ -498,7 +589,9 @@ final class AccountLoginTest extends DatabaseTestCase
     protected function tearDown(): void
     {
         try {
-            Yii::$app?->getSession()->close();
+            if (Yii::$app instanceof Application) {
+                Yii::$app->getSession()->close();
+            }
 
             if (isset($this->assetsPath)) {
                 FileHelper::removeDirectory($this->assetsPath);
@@ -588,11 +681,36 @@ final class AccountLoginTest extends DatabaseTestCase
     {
         $document = new DOMDocument();
 
+        self::assertNotSame(
+            '',
+            $markup,
+            'The rendered account page must not be empty.',
+        );
         self::assertTrue(
             $document->loadHTML($markup, LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING),
             'The rendered account page must be parseable as HTML.',
         );
 
         return new DOMXPath($document);
+    }
+
+    /**
+     * Runs a route that must render a page instead of returning a response.
+     *
+     * @param Application $app Application that mounts the account module.
+     * @param string $route Application route to run.
+     *
+     * @return string Page markup from the mounted action.
+     */
+    private static function render(Application $app, string $route): string
+    {
+        $markup = $app->runAction($route);
+
+        self::assertIsString(
+            $markup,
+            'The route must render a page.',
+        );
+
+        return $markup;
     }
 }

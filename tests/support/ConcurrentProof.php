@@ -83,7 +83,9 @@ final class ConcurrentProof
                 ];
                 $process = proc_open($command, $descriptor, $pipes, dirname(__DIR__, 2));
 
-                if (!is_resource($process)) {
+                $stdin = $pipes[0] ?? null;
+
+                if (!is_resource($process) || $stdin === null) {
                     throw new RuntimeException(
                         'The concurrent fixture requires PHP CLI subprocesses.',
                     );
@@ -93,17 +95,18 @@ final class ConcurrentProof
                     $process,
                     $pipes,
                     $output,
+                    $stdin,
                 ];
                 $options = [
                     'dsn' => $db->dsn,
                     'tablePrefix' => $db->tablePrefix,
                 ];
 
-                if ($input['operation'] === 'block' && $i === 1) {
+                if (($input['operation'] ?? null) === 'block' && $i === 1 && isset($input['id'], $input['other'])) {
                     [$input['id'], $input['other']] = [$input['other'], $input['id']];
                 }
 
-                fwrite($pipes[0], json_encode([$options, $input], JSON_THROW_ON_ERROR) . "\n");
+                fwrite($stdin, json_encode([$options, $input], JSON_THROW_ON_ERROR) . "\n");
             }
 
             foreach ($workers as [$process, , $output]) {
@@ -114,8 +117,8 @@ final class ConcurrentProof
                 }
             }
 
-            foreach ($workers as [, $pipes]) {
-                fwrite($pipes[0], "start\n");
+            foreach ($workers as [, , , $stdin]) {
+                fwrite($stdin, "start\n");
             }
 
             foreach ($workers as [$process, , $output]) {
@@ -159,17 +162,24 @@ final class ConcurrentProof
     public static function worker(): void
     {
         try {
-            [$options, $input] = json_decode(
+            $payload = json_decode(
                 (string) fgets(STDIN),
                 true,
                 flags: JSON_THROW_ON_ERROR,
             );
+            $options = is_array($payload) ? ($payload[0] ?? null) : null;
+            $input = is_array($payload) ? ($payload[1] ?? null) : null;
+
+            if (!is_array($options) || !is_array($input)) {
+                throw new RuntimeException('The worker received an invalid fixture.');
+            }
 
             $db = new Connection(
                 [
-                    ...$options,
-                    'username' => getenv('YII_USER_TEST_USERNAME') ?: null,
-                    'password' => getenv('YII_USER_TEST_PASSWORD') ?: null,
+                    'dsn' => $options['dsn'] ?? null,
+                    'tablePrefix' => $options['tablePrefix'] ?? '',
+                    'username' => DatabaseTestCase::environment('YII_USER_TEST_USERNAME'),
+                    'password' => DatabaseTestCase::environment('YII_USER_TEST_PASSWORD'),
                     'schemaCache' => false,
                 ],
             );
@@ -183,7 +193,9 @@ final class ConcurrentProof
                     ->execute();
             }
 
-            $owner = isset($input['id']) ? AccountIdentity::load($db, $input['id']) : null;
+            $id = $input['id'] ?? null;
+            $owner = is_int($id) || is_string($id) ? AccountIdentity::load($db, $id) : null;
+            $operation = $input['operation'] ?? null;
 
             $clock = new FactorClock();
 
@@ -195,25 +207,43 @@ final class ConcurrentProof
                 return;
             }
 
-            $result = match ($input['operation']) {
-                'block' => self::block($db, $owner, $input['other'], $input['password']),
+            $result = match ($operation) {
+                'block' => self::block(
+                    $db,
+                    self::account($owner),
+                    self::key($input, 'other'),
+                    self::text($input, 'password'),
+                ),
                 'confirmation' => (new Confirmation(
                     $db,
                     new Mailbox(),
                     'https://accounts.example.test/people/confirm',
-                ))->confirm($input['code']),
-                'register', 'resend' => self::issue($db, $input['operation']),
-                'password' => (new AccountLinks($db))->resetPassword($input['code'], 'new concurrent password'),
+                ))->confirm($input['code'] ?? null),
+                'register', 'resend' => self::issue($db, $operation),
+                'password' => (new AccountLinks($db))->resetPassword($input['code'] ?? null, 'new concurrent password'),
                 'device', 'recovery' => (new AccountFactors(
                     $db,
-                    new Authenticator('Example', 'key', ['key' => hex2bin($input['key'])], $clock),
-                ))->verify($owner, $input['code'], $input['operation'] === 'recovery') !== false,
+                    new Authenticator('Example', 'key', ['key' => hex2bin(self::text($input, 'key'))], $clock),
+                ))->verify(self::account($owner), $input['code'] ?? null, $operation === 'recovery') !== false,
+                default => throw new RuntimeException('The worker received an unknown operation.'),
             };
 
             fwrite(STDOUT, $result ? "accepted\n" : "spent\n");
         } catch (Throwable $exception) {
             fwrite(STDOUT, 'failed ' . $exception::class . ' in ' . basename($exception->getFile()) . ' at ' . $exception->getLine() . "\n");
         }
+    }
+
+    /**
+     * Requires the account that the fixture named for this worker.
+     *
+     * @param AccountIdentity|null $owner Identity loaded from the fixture ID.
+     *
+     * @throws RuntimeException if the fixture named no active account.
+     */
+    private static function account(AccountIdentity|null $owner): AccountIdentity
+    {
+        return $owner ?? throw new RuntimeException('The worker needs an active account.');
     }
 
     /**
@@ -280,6 +310,23 @@ final class ConcurrentProof
     }
 
     /**
+     * Reads an account ID from the fixture.
+     *
+     * @param array<array-key, mixed> $input Decoded worker fixture.
+     * @param string $name Fixture field that holds the ID.
+     *
+     * @throws RuntimeException if the field holds neither an integer nor a string.
+     */
+    private static function key(array $input, string $name): int|string
+    {
+        $value = $input[$name] ?? null;
+
+        return is_int($value) || is_string($value)
+            ? $value
+            : throw new RuntimeException("The worker fixture needs '{$name}'.");
+    }
+
+    /**
      * Reads one protocol line from a worker's output file. Neither stream timeouts nor `stream_select()` work on
      * `proc_open()` pipes on every platform, so the parent polls the file against its own deadline.
      *
@@ -315,5 +362,20 @@ final class ConcurrentProof
 
             usleep(1000);
         }
+    }
+
+    /**
+     * Reads a text field from the fixture.
+     *
+     * @param array<array-key, mixed> $input Decoded worker fixture.
+     * @param string $name Fixture field that holds the text.
+     *
+     * @throws RuntimeException if the field does not hold a string.
+     */
+    private static function text(array $input, string $name): string
+    {
+        $value = $input[$name] ?? null;
+
+        return is_string($value) ? $value : throw new RuntimeException("The worker fixture needs '{$name}'.");
     }
 }

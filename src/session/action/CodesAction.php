@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace yii2\extensions\user\session\action;
 
+use Override;
 use yii\web\{ForbiddenHttpException, NotFoundHttpException, Response, UnauthorizedHttpException};
 
 /**
@@ -20,6 +21,7 @@ final class CodesAction extends FactorAction
      *
      * @return Response|string Verification form or the newly issued codes shown only once.
      */
+    #[Override]
     public function run(): Response|string
     {
         return $this->manage(false);

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace yii2\extensions\user\session\action;
 
+use Override;
 use Yii;
 use yii\base\InvalidConfigException;
 use yii\web\{ConflictHttpException, Response, TooManyRequestsHttpException};
@@ -25,12 +26,13 @@ final class LoginAction extends AccountAction
      * @return Response|string Form markup or a redirect to the next challenge or local destination.
      * A failed submission renders the form with status 422 and leaves the visitor unauthenticated.
      */
+    #[Override]
     public function run(): Response|string
     {
         $module = $this->accountsModule();
         $app = $this->application();
-
         $route = $this->signedInUrl();
+
         $request = $app->getRequest();
         $response = $app->getResponse();
         $user = $app->getUser();
@@ -52,14 +54,18 @@ final class LoginAction extends AccountAction
 
         if ($request->getIsPost()) {
             $this->limitRequests();
+
             $identity = (new PasswordAuthentication())->verify(
                 $request->post('username'),
                 $request->post('password'),
             );
 
-            $decision = $identity === null ? LoginDecision::DENY : $module->loginAdmission?->decide($identity);
+            $admission = $module->loginAdmission;
+            $decision = $identity === null || $admission === null
+                ? LoginDecision::DENY
+                : $admission->decide($identity);
 
-            if ($identity !== null && $decision !== null && $decision !== LoginDecision::DENY) {
+            if ($identity !== null && $decision !== LoginDecision::DENY) {
                 $enrolled = AccountFactors::enrolled($app->getDb(), $identity);
 
                 if ($enrolled === true && $module->authenticator !== null) {
@@ -68,7 +74,7 @@ final class LoginAction extends AccountAction
                     return $this->redirectTo('challenge');
                 }
 
-                if ($enrolled === false && $decision === LoginDecision::COMPLETE && $user->login($identity, 0)) {
+                if ($enrolled === false && $decision === LoginDecision::COMPLETE && $user->login($identity)) {
                     return $response->redirect($route, 303, false);
                 }
             }
@@ -78,27 +84,15 @@ final class LoginAction extends AccountAction
             $response->setStatusCode(422);
         }
 
-        $view = $app->getView();
-        $form = $view->renderFile(
-            Yii::getAlias($module->loginView ?? __DIR__ . '/../views/login.php'),
+        return $this->renderAccountPage(
+            $module->loginView ?? __DIR__ . '/../views/login.php',
             [
-                'actionUrl' => $app->getUrlManager()->createUrl(['/' . $this->route()]),
+                'actionUrl' => $this->url($this->actionId()),
                 'failure' => $failure,
                 'recoverUrl' => $module->passwordReset === null ? null : $this->url('recover'),
-                'registrationUrl' => $module->enableRegistration
-                    ? $app->getUrlManager()->createUrl(['/' . $this->route('register')])
-                    : null,
+                'registrationUrl' => $module->enableRegistration ? $this->url('register') : null,
             ],
-            $this,
-        );
-
-        return $view->renderFile(
-            Yii::getAlias($module->viewLayout ?? __DIR__ . '/../views/layout.php'),
-            [
-                'content' => $form,
-                'title' => Yii::t('app', 'Sign in'),
-            ],
-            $this,
+            Yii::t('app', 'Sign in'),
         );
     }
 }

@@ -105,7 +105,8 @@ final class AccountController extends Controller
     /**
      * Allows only `POST` for logout, only `GET` for the read-only overview pages and `GET` or `POST` elsewhere.
      *
-     * @return array<string, mixed> Behavior configurations keyed by name.
+     * @return array{verbs: array{class: class-string, actions: array<string, list<string>>}} Behavior configurations
+     * keyed by name.
      */
     public function behaviors(): array
     {
