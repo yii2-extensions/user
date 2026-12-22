@@ -20,7 +20,7 @@ use function urldecode;
 use const FILTER_VALIDATE_URL;
 
 /**
- * Builds account links exclusively from the host's configured HTTPS endpoint.
+ * Builds account links exclusively from the host's configured endpoint: HTTPS, or HTTP on a loopback host.
  */
 final readonly class LinkSender
 {
@@ -37,14 +37,14 @@ final readonly class LinkSender
         $parts = parse_url($url);
 
         if (
-            $parts === false || ($parts['scheme'] ?? '') !== 'https' || in_array($parts['host'] ?? '', ['', '0'], true)
+            $parts === false || !self::trusted($parts['scheme'] ?? '', $parts['host'] ?? '')
             || isset($parts['user']) || isset($parts['pass']) || isset($parts['fragment'])
             || filter_var($url, FILTER_VALIDATE_URL) === false
             || preg_match('/[\\\\\x00-\x20\x7f]/', $url) === 1
             || preg_match('/(?:^|[&;])token(?:$|[=&;\[])/i', urldecode($parts['query'] ?? '')) === 1
         ) {
             throw new InvalidConfigException(
-                'Configure a trusted HTTPS account URL without credentials, fragment or token.',
+                'Configure a trusted HTTPS account URL, or HTTP on a loopback host, without credentials, fragment or token.',
             );
         }
     }
@@ -79,5 +79,20 @@ final readonly class LinkSender
     public static function valid(#[SensitiveParameter] mixed $token): bool
     {
         return is_string($token) && preg_match('/\A[0-9a-f]{64}\z/', $token) === 1;
+    }
+
+    /**
+     * Requires HTTPS, except for an application served on the loopback interface during development.
+     *
+     * @param string $scheme Scheme returned by `parse_url()`.
+     * @param string $host Host returned by `parse_url()`, with brackets around an IPv6 address.
+     */
+    private static function trusted(string $scheme, string $host): bool
+    {
+        return match ($scheme) {
+            'https' => !in_array($host, ['', '0'], true),
+            'http' => in_array($host, ['localhost', '127.0.0.1', '[::1]'], true),
+            default => false,
+        };
     }
 }

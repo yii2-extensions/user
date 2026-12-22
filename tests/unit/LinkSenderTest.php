@@ -4,20 +4,23 @@ declare(strict_types=1);
 
 namespace yii2\extensions\user\tests\unit;
 
-use PHPUnit\Framework\Attributes\{Group, TestWith};
+use PHPUnit\Framework\Attributes\{DataProviderExternal, Group};
 use PHPUnit\Framework\TestCase;
 use SensitiveParameter;
 use yii\base\InvalidConfigException;
 use yii2\extensions\user\link\{LinkDelivery, LinkSender};
+use yii2\extensions\user\tests\provider\LinkSenderProvider;
 
 /**
  * Unit tests for {@see LinkSender} endpoint validation, link composition and token format.
+ *
+ * {@see LinkSenderProvider} for test case data providers.
  */
 #[Group('database')]
 #[Group(YII_USER_TEST_DRIVER)]
 final class LinkSenderTest extends TestCase
 {
-    #[TestWith(['0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef'])]
+    #[DataProviderExternal(LinkSenderProvider::class, 'acceptedTokens')]
     public function testAcceptTokenOfSixtyFourLowercaseHexDigits(string $token): void
     {
         self::assertTrue(
@@ -26,9 +29,7 @@ final class LinkSenderTest extends TestCase
         );
     }
 
-    #[TestWith(['https://accounts.example.test/reset', 'https://accounts.example.test/reset?token='])]
-    #[TestWith(['https://accounts.example.test/index.php?r=reset', 'https://accounts.example.test/index.php?r=reset&token='])]
-    #[TestWith(['https://accounts.example.test/reset?tokens=1&mytoken=2', 'https://accounts.example.test/reset?tokens=1&mytoken=2&token='])]
+    #[DataProviderExternal(LinkSenderProvider::class, 'endpoints')]
     public function testAppendTheTokenToTheConfiguredEndpoint(string $endpoint, string $prefix): void
     {
         $delivery = new class implements LinkDelivery {
@@ -60,16 +61,7 @@ final class LinkSenderTest extends TestCase
         );
     }
 
-    #[TestWith([null])]
-    #[TestWith([64])]
-    #[TestWith([['0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef']])]
-    #[TestWith([''])]
-    #[TestWith(['0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcde'])]
-    #[TestWith(['0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0'])]
-    #[TestWith(['0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF'])]
-    #[TestWith(['0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdeg'])]
-    #[TestWith(["0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\n"])]
-    #[TestWith([' 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef'])]
+    #[DataProviderExternal(LinkSenderProvider::class, 'rejectedTokens')]
     public function testRejectTokenInAnotherRepresentation(mixed $token): void
     {
         self::assertFalse(
@@ -78,30 +70,12 @@ final class LinkSenderTest extends TestCase
         );
     }
 
-    #[TestWith(['http://accounts.example.test/reset'])]
-    #[TestWith(['//accounts.example.test/reset'])]
-    #[TestWith(['/reset'])]
-    #[TestWith(['https:///reset'])]
-    #[TestWith(['https://0/reset'])]
-    #[TestWith(['https://person@accounts.example.test/reset'])]
-    #[TestWith(['https://person:secret@accounts.example.test/reset'])]
-    #[TestWith(['https://accounts.example.test/reset#form'])]
-    #[TestWith(['https://accounts.example.test/re set'])]
-    #[TestWith(["https://accounts.example.test/reset\n"])]
-    #[TestWith(['https://accounts.example.test\\reset'])]
-    #[TestWith(['https://accounts.example.test/reset?token=1'])]
-    #[TestWith(['https://accounts.example.test/reset?token'])]
-    #[TestWith(['https://accounts.example.test/reset?r=reset&token=1'])]
-    #[TestWith(['https://accounts.example.test/reset?r=reset;token=1'])]
-    #[TestWith(['https://accounts.example.test/reset?TOKEN=1'])]
-    #[TestWith(['https://accounts.example.test/reset?token[]=1'])]
-    #[TestWith(['https://accounts.example.test/reset?%74oken=1'])]
-    #[TestWith(['https://accounts.example.test/reset?r=reset&token;x=1'])]
+    #[DataProviderExternal(LinkSenderProvider::class, 'unsafeEndpoints')]
     public function testThrowInvalidConfigExceptionForUnsafeEndpoint(string $endpoint): void
     {
         $this->expectException(InvalidConfigException::class);
         $this->expectExceptionMessage(
-            'Configure a trusted HTTPS account URL without credentials, fragment or token.',
+            'Configure a trusted HTTPS account URL, or HTTP on a loopback host, without credentials, fragment or token.',
         );
 
         new LinkSender($endpoint, self::createStub(LinkDelivery::class));

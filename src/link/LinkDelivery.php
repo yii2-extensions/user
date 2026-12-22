@@ -15,7 +15,7 @@ interface LinkDelivery
      * Delivers a committed link without retaining it in diagnostics.
      *
      * @param string $email Canonical recipient.
-     * @param string $url Trusted HTTPS URL containing a one-time token.
+     * @param string $url Trusted URL containing a one-time token.
      */
     public function send(string $email, #[SensitiveParameter] string $url): void;
 }

@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace yii2\extensions\user\tests\integration;
 
 use DomainException;
-use PHPUnit\Framework\Attributes\{Group, TestWith};
+use PHPUnit\Framework\Attributes\{DataProviderExternal, Group, TestWith};
 use Yii;
 use yii\base\{Event, InvalidConfigException};
 use yii\db\{ActiveQuery, ActiveRecord};
@@ -15,10 +15,13 @@ use yii2\extensions\user\profile\Profile;
 use yii2\extensions\user\registration\Registration;
 use yii2\extensions\user\session\{AccountIdentity, PasswordAuthentication};
 use yii2\extensions\user\storage\AccountEvent;
+use yii2\extensions\user\tests\provider\AccountLifecycleProvider;
 use yii2\extensions\user\tests\support\{DatabaseTestCase, Mailbox};
 
 /**
  * Integration tests for {@see AccountLinks} and {@see Profile} with the installed account schema.
+ *
+ * {@see AccountLifecycleProvider} for test case data providers.
  */
 #[Group('database')]
 #[Group(YII_USER_TEST_DRIVER)]
@@ -692,10 +695,7 @@ final class AccountLifecycleTest extends DatabaseTestCase
      *
      * @param string $operation Link operation started while the host holds a transaction.
      */
-    #[TestWith(['request reset'])]
-    #[TestWith(['reset password'])]
-    #[TestWith(['confirm email'])]
-    #[TestWith(['request email'])]
+    #[DataProviderExternal(AccountLifecycleProvider::class, 'operations')]
     public function testThrowInvalidConfigExceptionWhenTheHostOwnsTheTransaction(string $operation): void
     {
         $owner = $this->member();

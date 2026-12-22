@@ -92,10 +92,53 @@ failed DDL statement on engines that auto-commit schema changes can leave a part
 restore the empty destination before retrying. Use `php yii migrate-accounts/down 1` only on an expendable schema. It
 **drops all eight tables and their data**. On a deployed system, restore a backup instead of reversing the migration.
 
+## Create the first account
+
+An account created from the console is already confirmed, so it needs neither the web flow nor a mailbox. Register the
+package controller in the console configuration, next to the migration controller:
+
+```php
+use yii2\extensions\user\console\AccountController;
+
+return [
+    'controllerMap' => [
+        'account' => AccountController::class,
+    ],
+];
+```
+
+Run the command after the migration. It uses the `db` component and prompts twice for the password:
+
+```bash
+php yii account/create admin admin@example.com
+```
+
+When standard input is not a terminal, or with `--interactive=0`, the command reads the password from the first line of
+standard input:
+
+```bash
+php yii account/create admin admin@example.com < /path/to/password-file
+```
+
+The [username, email and password rules](configuration.md#register-and-send-links) of the registration form apply. On
+success the command prints one line with the account ID, such as `Created account 1.`. Failures go to standard error.
+
+| Exit code | Meaning                                                                             |
+| --------- | ----------------------------------------------------------------------------------- |
+| 0         | The account was created.                                                            |
+| 1         | An argument is missing or the database failed.                                      |
+| 65        | The username, email or password is invalid, or the repeated password differs.       |
+| 66        | No password was provided.                                                           |
+| 73        | The username or email is already taken.                                             |
+| 78        | The account tables do not exist, or the connection or PHP lacks a required feature. |
+
+The command assigns no roles. Sign-in still requires the module's
+[admission policy](configuration.md#admission-and-sessions).
+
 ## Start the web application
 
 [Mount the module](../README.md#usage) and [configure the enabled features](configuration.md). Leave the web asset
 publication directory writable. Verify registration, confirmation and sign-in with a test mailbox before opening
-enrollment. A fresh account cannot sign in without confirmation.
+enrollment. An account registered on the web cannot sign in without confirmation.
 
 [Back to documentation](../README.md#documentation)

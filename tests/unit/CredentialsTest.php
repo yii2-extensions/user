@@ -4,12 +4,15 @@ declare(strict_types=1);
 
 namespace yii2\extensions\user\tests\unit;
 
-use PHPUnit\Framework\Attributes\{Group, TestWith};
+use PHPUnit\Framework\Attributes\{DataProviderExternal, Group, TestWith};
 use PHPUnit\Framework\TestCase;
 use yii2\extensions\user\registration\Credentials;
+use yii2\extensions\user\tests\provider\CredentialsProvider;
 
 /**
  * Unit tests for {@see Credentials} address canonicalization, username and password rules and password hashing.
+ *
+ * {@see CredentialsProvider} for test case data providers.
  */
 #[Group('database')]
 #[Group(YII_USER_TEST_DRIVER)]
@@ -81,15 +84,7 @@ final class CredentialsTest extends TestCase
         );
     }
 
-    #[TestWith([null])]
-    #[TestWith([42])]
-    #[TestWith([['person@example.test']])]
-    #[TestWith([''])]
-    #[TestWith(['person.example.test'])]
-    #[TestWith(['person@example.test, other@example.test'])]
-    #[TestWith(['"quoted\\ space"@example.test'])]
-    #[TestWith(["\"control\x7f\"@example.test"])]
-    #[TestWith(["pers\u{00f6}n@example.test"])]
+    #[DataProviderExternal(CredentialsProvider::class, 'malformedAddresses')]
     public function testRejectMalformedAddress(mixed $address): void
     {
         self::assertNull(
@@ -98,16 +93,7 @@ final class CredentialsTest extends TestCase
         );
     }
 
-    #[TestWith([null])]
-    #[TestWith([12345])]
-    #[TestWith([['abc']])]
-    #[TestWith(['ab'])]
-    #[TestWith(['abcdefghijklmnopqrstuvwxyz_012345'])]
-    #[TestWith(['Abc'])]
-    #[TestWith(['ab-c'])]
-    #[TestWith(['ab c'])]
-    #[TestWith(["abc\n"])]
-    #[TestWith([' abc'])]
+    #[DataProviderExternal(CredentialsProvider::class, 'nonCanonicalUsernames')]
     public function testRejectNonCanonicalUsername(mixed $username): void
     {
         self::assertFalse(
@@ -124,11 +110,7 @@ final class CredentialsTest extends TestCase
         );
     }
 
-    #[TestWith([null])]
-    #[TestWith([123456789012345])]
-    #[TestWith([['fifteen bytes ok']])]
-    #[TestWith(['fourteen bytes'])]
-    #[TestWith(["fifteen bytes \0 with a NUL"])]
+    #[DataProviderExternal(CredentialsProvider::class, 'unusablePasswords')]
     public function testRejectUnusablePassword(mixed $password): void
     {
         self::assertFalse(

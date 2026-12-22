@@ -4,11 +4,12 @@ declare(strict_types=1);
 
 namespace yii2\extensions\user\tests\functional;
 
-use PHPUnit\Framework\Attributes\{Group, PreserveGlobalState, RunTestsInSeparateProcesses, TestWith};
+use PHPUnit\Framework\Attributes\{DataProviderExternal, Group, PreserveGlobalState, RunTestsInSeparateProcesses};
 use Yii;
 use yii\db\Connection;
 use yii\web\{UnauthorizedHttpException, User};
 use yii2\extensions\user\session\{AccountIdentity, PasswordAuthentication};
+use yii2\extensions\user\tests\provider\AccountSessionProvider;
 use yii2\extensions\user\tests\support\WebTestCase;
 
 use function print_r;
@@ -18,6 +19,8 @@ use function time;
 /**
  * Functional tests for session revalidation in {@see AccountIdentity} and password checks in
  * {@see PasswordAuthentication}.
+ *
+ * {@see AccountSessionProvider} for test case data providers.
  */
 #[Group('database')]
 #[Group(YII_USER_TEST_DRIVER)]
@@ -311,10 +314,7 @@ final class AccountSessionTest extends WebTestCase
      * @param bool $storedAsText Whether the session holds the account ID as text.
      * @param bool $requestedAsText Whether Yii passes the account ID as text.
      */
-    #[TestWith([false, false])]
-    #[TestWith([false, true])]
-    #[TestWith([true, false])]
-    #[TestWith([true, true])]
+    #[DataProviderExternal(AccountSessionProvider::class, 'idRepresentations')]
     public function testRejectAStaleSessionKeyForIntegerAndTextIds(bool $storedAsText, bool $requestedAsText): void
     {
         $id = (int) $this->member()->getId();
@@ -333,14 +333,7 @@ final class AccountSessionTest extends WebTestCase
      * @param mixed $username Submitted username.
      * @param mixed $password Submitted password.
      */
-    #[TestWith([null, self::PASSWORD])]
-    #[TestWith(['', self::PASSWORD])]
-    #[TestWith([['member'], self::PASSWORD])]
-    #[TestWith([7, self::PASSWORD])]
-    #[TestWith(['member', null])]
-    #[TestWith(['member', ''])]
-    #[TestWith(['member', [self::PASSWORD]])]
-    #[TestWith(['member', 7])]
+    #[DataProviderExternal(AccountSessionProvider::class, 'malformedCredentials')]
     public function testRejectMalformedCredentials(mixed $username, mixed $password): void
     {
         $this->member();
@@ -378,10 +371,7 @@ final class AccountSessionTest extends WebTestCase
      *
      * @param mixed $id Value that Yii could read from a tampered session.
      */
-    #[TestWith([null])]
-    #[TestWith([1.0])]
-    #[TestWith([true])]
-    #[TestWith([['1']])]
+    #[DataProviderExternal(AccountSessionProvider::class, 'unusableIds')]
     public function testResolveNoIdentityForAnIdThatIsNeitherIntegerNorText(mixed $id): void
     {
         $this->member();

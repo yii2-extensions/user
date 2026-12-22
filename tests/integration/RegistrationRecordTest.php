@@ -8,17 +8,20 @@ use DomainException;
 use LogicException;
 use PDO;
 use WeakReference;
-use PHPUnit\Framework\Attributes\{Group, TestWith};
+use PHPUnit\Framework\Attributes\{DataProviderExternal, Group};
 use RuntimeException;
 use Yii;
 use yii\base\{Event, ModelEvent};
 use yii\db\{AfterSaveEvent, Connection};
 use yii2\extensions\user\registration\{AccountRecord, IdentityRecord, RegistrationCommand, RegistrationRecord};
+use yii2\extensions\user\tests\provider\RegistrationRecordProvider;
 use yii2\extensions\user\tests\support\DatabaseTestCase;
 
 /**
  * Integration tests for {@see RegistrationRecord} connection binding, the {@see IdentityRecord} guards and the scoped
  * connection of {@see RegistrationCommand}.
+ *
+ * {@see RegistrationRecordProvider} for test case data providers.
  */
 #[Group('database')]
 #[Group(YII_USER_TEST_DRIVER)]
@@ -175,12 +178,7 @@ final class RegistrationRecordTest extends DatabaseTestCase
     /**
      * @param mixed $key Value a host event handler leaves in the identity key after the insert.
      */
-    #[TestWith([0])]
-    #[TestWith(['0'])]
-    #[TestWith([-7])]
-    #[TestWith(['12a'])]
-    #[TestWith([1.5])]
-    #[TestWith([null])]
+    #[DataProviderExternal(RegistrationRecordProvider::class, 'unusableKeys')]
     public function testThrowRuntimeExceptionWhenAnEventLeavesAnUnusableIdentityKey(mixed $key): void
     {
         $replace = static function (AfterSaveEvent $event) use ($key): void {

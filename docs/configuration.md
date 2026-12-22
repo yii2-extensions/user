@@ -62,8 +62,10 @@ public function send(string $email, #[\SensitiveParameter] string $url): void
 ```
 
 Use trusted, absolute HTTPS URLs. A Yii query route such as
-`https://accounts.example.test/index.php?r=account%2Fconfirm` also works. Omit credentials, fragments and the token. The
-host supplies `$confirmationMail`, `$resetMail` and `$changeMail`. Merge these settings into the module definition.
+`https://accounts.example.test/index.php?r=account%2Fconfirm` also works. For local development only, the hosts
+`localhost`, `127.0.0.1` and `[::1]` accept `http`, with any port; anything reachable from another machine needs HTTPS.
+Omit credentials, fragments and the token. The host supplies `$confirmationMail`, `$resetMail` and `$changeMail`. Merge
+these settings into the module definition.
 
 ```php
 use yii2\extensions\user\link\LinkSender;
@@ -100,14 +102,24 @@ Resetting a password retains the enrolled authenticator. The profile's public em
 
 ## Authenticator and recovery
 
-Provision an independent random 32-byte encryption key in the host secret store. Keep the same keys across workers,
-deployments and restores. This example expects a Base64-encoded value from that store. Never generate a fresh deployment
-key during request handling.
+Provision an independent random 32-byte encryption key in a file that only the application can read. Exclude the
+directory from version control and never place it under the web root. Mode `x` refuses to overwrite an existing key.
+
+```bash
+mkdir -p -m 700 config/keys
+php -r 'umask(0077); $k = "config/keys/totp-primary.key"; fwrite(fopen($k, "x"), random_bytes(32)) || unlink($k) && exit(1);'
+```
+
+Only the account that runs these commands can enter the directory and read the key. Run them as the account that runs
+PHP, or give that account both: reading the key also needs access to `config/keys/`.
+
+Keep the same keys across workers, deployments and restores. Never generate a fresh deployment key during request
+handling. This example reads the raw bytes from a configuration file in `config/`.
 
 ```php
 use yii2\extensions\user\factor\Authenticator;
 
-$key = base64_decode((string) getenv('ACCOUNTS_TOTP_KEY'), true);
+$key = file_get_contents(__DIR__ . '/keys/totp-primary.key');
 
 return [
     'authenticator' => new Authenticator('Example', 'primary', ['primary' => $key]),
@@ -127,9 +139,10 @@ return [
    Within five minutes, reenter the password and prove a new device to replace the old one. Save the new code set. If no
    proof remains, follow the host's verified recovery process.
 
-The key ring authenticates the owner and purpose of encrypted values. To rotate, add a new key ID, select it as active
-and keep previous keys available until enrolled seeds have been rewrapped by device verification. Keep protected
-backups. Loss of a required key blocks login, including recovery-code login, for affected accounts.
+The key ring authenticates the owner and purpose of encrypted values. To rotate, add a new key ID to the ring of every
+worker first, select it as active in a later deployment, and keep previous keys available until enrolled seeds have been
+rewrapped by device verification. Keep protected backups. Loss of a required key blocks login, including recovery-code
+login, for affected accounts.
 
 ## Staff access
 

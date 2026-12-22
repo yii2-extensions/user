@@ -7,16 +7,17 @@ namespace yii2\extensions\user\registration;
 use RuntimeException;
 use SensitiveParameter;
 use Throwable;
-use yii\base\InvalidConfigException;
+use yii\base\{InvalidArgumentException, InvalidConfigException};
 use yii\db\{Connection, Exception};
 use yii2\extensions\user\confirmation\Confirmation;
 use yii2\extensions\user\storage\AccountStorage;
 
 use function in_array;
 use function is_string;
+use function time;
 
 /**
- * Accepts pending registrations on a fresh account schema without creating authenticated sessions.
+ * Stores new accounts, pending or already confirmed, without creating authenticated sessions.
  */
 final readonly class Registration
 {
@@ -60,6 +61,38 @@ final readonly class Registration
     }
 
     /**
+     * Saves an account whose mailbox the operator vouches for, so it can sign in without a confirmation link.
+     *
+     * Unlike {@see accept()}, the result reveals whether the username or email is taken. Keep it out of public forms.
+     *
+     * @param string $username Lowercase account username.
+     * @param string $email Contact email address.
+     * @param string $password New account password.
+     *
+     * @throws InvalidArgumentException if a value does not satisfy the {@see Credentials} rules.
+     * @throws InvalidConfigException if the host cannot enforce the database or password requirements.
+     * @throws RuntimeException if an account cannot be stored safely.
+     *
+     * @return int|string|null New account ID, or `null` when the username or email is taken.
+     */
+    public function createConfirmed(
+        string $username,
+        string $email,
+        #[SensitiveParameter]
+        string $password,
+    ): int|string|null {
+        $email = Credentials::email($email);
+
+        if ($email === null || !Credentials::validUsername($username) || !Credentials::validPassword($password)) {
+            throw new InvalidArgumentException(
+                'Provide a valid username, email and password.',
+            );
+        }
+
+        return $this->persist($username, $email, Credentials::hash($password), time());
+    }
+
+    /**
      * Identifies a native duplicate-key result without parsing messages that may contain user data.
      *
      * @param Exception $error Database failure from the account insert.
@@ -86,12 +119,20 @@ final readonly class Registration
      * @param string $username Validated account username.
      * @param string $email Normalized contact address.
      * @param string $hash New password digest.
+     * @param int $confirmedAt Confirmation time, or `0` for a pending account that receives a link.
      *
      * @throws InvalidConfigException if the account cannot be tied to its identity.
      * @throws RuntimeException if the transaction cannot store the account safely.
+     *
+     * @return int|string|null New account ID, or `null` for a duplicate.
      */
-    private function persist(string $username, string $email, #[SensitiveParameter] string $hash): void
-    {
+    private function persist(
+        string $username,
+        string $email,
+        #[SensitiveParameter]
+        string $hash,
+        int $confirmedAt = 0,
+    ): int|string|null {
         try {
             $storage = new AccountStorage($this->db);
 
@@ -115,7 +156,13 @@ final readonly class Registration
                 $storage->db->getTableSchema(IdentityRecord::tableName());
             }
 
-            $token = $storage->transaction(function () use ($storage, $username, $email, $hash): string|false|null {
+            $stored = $storage->transaction(function () use (
+                $storage,
+                $username,
+                $email,
+                $hash,
+                $confirmedAt,
+            ): array|false {
                 $id = IdentityRecord::createIdentity($storage->db);
 
                 try {
@@ -126,7 +173,7 @@ final readonly class Registration
                             'username' => $username,
                             'email' => $email,
                             'password_hash' => $hash,
-                            'confirmed_at' => 0,
+                            'confirmed_at' => $confirmedAt,
                             'blocked_at' => 0,
                         ],
                     );
@@ -138,12 +185,21 @@ final readonly class Registration
                     return false;
                 }
 
-                return $inserted ? $this->confirmation?->issueForRegistration($this->db, $email) : false;
+                if (!$inserted) {
+                    return false;
+                }
+
+                return [
+                    'id' => $id,
+                    'token' => $confirmedAt === 0
+                        ? $this->confirmation?->issueForRegistration($this->db, $email)
+                        : null,
+                ];
             });
 
             // PostgreSQL must roll back before a query can identify the conflicting value.
             if (
-                $token === false
+                $stored === false
                 && !AccountRecord::find()
                     ->where(['or', ['username' => $username], ['email' => $email]])
                     ->exists($storage->db)
@@ -161,8 +217,14 @@ final readonly class Registration
             );
         }
 
-        if (is_string($token)) {
-            $this->confirmation?->deliver($email, $token);
+        if ($stored === false) {
+            return null;
         }
+
+        if ($stored['token'] !== null) {
+            $this->confirmation?->deliver($email, $stored['token']);
+        }
+
+        return $stored['id'];
     }
 }
