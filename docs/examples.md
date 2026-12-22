@@ -189,9 +189,10 @@ PHP, or give that account both: reading the key also needs access to `config/key
 
 Rotate in two deployments. First generate `config/keys/totp-2027-01.key` the same way, add it to the ring under a new ID
 and keep `primary` as the active ID, until every worker and every restore has the file and the entry. Only then select
-the new ID as active: each enrolled seed is rewrapped with the active key the next time its owner proves a code, and a
-worker that lacks that key rejects the valid codes of that account. Keep the previous key in the ring, also in the
-configuration a rollback would restore.
+the new ID as active: each enrolled seed is rewrapped with the active key the next time its owner proves a device code,
+and a worker that lacks that key rejects the valid codes of that account. A recovery-code sign-in does not rewrap the
+seed, so an account that only uses recovery codes keeps needing the previous key. Keep the previous key in the ring,
+also in the configuration a rollback would restore.
 
 The configuration of the second deployment:
 
