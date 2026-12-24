@@ -9,8 +9,10 @@ use RuntimeException;
 use Yii;
 use yii\base\InvalidConfigException;
 use yii\console\{Controller, ExitCode};
+use yii2\extensions\user\admin\StaffPermission;
 use yii2\extensions\user\registration\{AccountRecord, Credentials, Registration};
 
+use function array_filter;
 use function bin2hex;
 use function dirname;
 use function escapeshellarg;
@@ -32,7 +34,8 @@ use const DIRECTORY_SEPARATOR;
 use const STDIN;
 
 /**
- * Creates accounts and the authenticator key from the command line, on the application's `db` component.
+ * Creates accounts, the administration role and the authenticator key from the command line, on the application's `db`
+ * and `authManager` components.
  *
  * Register it in the console application's `controllerMap`.
  */
@@ -188,6 +191,102 @@ final class AccountController extends Controller
     }
 
     /**
+     * Creates the permissions of the staff directory and a role that holds them, through the `authManager` component.
+     *
+     * The command only adds what is missing, so it can run on every deployment. Existing items keep their descriptions
+     * and rules, and no account receives the role.
+     *
+     * @param string $role Role that receives the permissions. An existing one gains only those it does not hold.
+     *
+     * @return int Exit code.
+     */
+    public function actionCreateAdminRole(string $role = 'administrator'): int
+    {
+        $auth = Yii::$app->getAuthManager();
+
+        if ($auth === null) {
+            return $this->fail(
+                "The role '{$role}' needs an 'authManager' component.",
+                ExitCode::CONFIG,
+            );
+        }
+
+        if ($role === '') {
+            return $this->fail(
+                'The role name must not be empty.',
+                ExitCode::DATAERR,
+            );
+        }
+
+        // Every name is checked before the first write, so a conflict changes nothing.
+        if (StaffPermission::tryFrom($role) !== null || $auth->getPermission($role) !== null) {
+            return $this->fail(
+                "The name '{$role}' belongs to a permission and cannot be used for the role.",
+                ExitCode::CONFIG,
+            );
+        }
+
+        foreach (StaffPermission::cases() as $case) {
+            if ($auth->getRole($case->value) !== null) {
+                return $this->fail(
+                    "The 'authManager' component has a role '{$case->value}' where a permission is required.",
+                    ExitCode::CONFIG,
+                );
+            }
+        }
+
+        $parent = $auth->getRole($role);
+
+        if ($parent === null) {
+            $parent = $auth->createRole($role);
+
+            $parent->description = 'Administer accounts';
+
+            $auth->add($parent);
+
+            $this->stdout(
+                "Created the role '{$role}'.\n",
+            );
+        }
+
+        // Includes the permissions inherited from other roles.
+        $held = $auth->getPermissionsByRole($role);
+        $missing = array_filter(
+            StaffPermission::cases(),
+            static fn(StaffPermission $case): bool => !isset($held[$case->value]),
+        );
+
+        if ($missing === []) {
+            $this->stdout(
+                "The role '{$role}' already holds every staff permission; nothing changed.\n",
+            );
+        }
+
+        foreach ($missing as $case) {
+            $permission = $auth->getPermission($case->value);
+
+            if ($permission === null) {
+                $permission = $auth->createPermission($case->value);
+                $permission->description = $case->description();
+
+                $auth->add($permission);
+
+                $this->stdout(
+                    "Created the permission '{$case->value}'.\n",
+                );
+            }
+
+            $auth->addChild($parent, $permission);
+
+            $this->stdout(
+                "Added the permission '{$case->value}' to the role '{$role}'.\n",
+            );
+        }
+
+        return ExitCode::OK;
+    }
+
+    /**
      * Creates the file with the random 32-byte key that encrypts the authenticator secrets.
      *
      * An existing file is never changed. Keep a backup of it: without the key, accounts with two-step verification
@@ -203,7 +302,9 @@ final class AccountController extends Controller
         $file = Yii::getAlias($file);
 
         if (is_file($file)) {
-            $this->stdout("The key file '{$file}' already exists and was not changed.\n");
+            $this->stdout(
+                "The key file '{$file}' already exists and was not changed.\n",
+            );
 
             return ExitCode::OK;
         }

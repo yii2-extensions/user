@@ -149,10 +149,12 @@ login, for affected accounts.
 
 ## Staff access
 
-Set `enableAdministration` to `true` only after configuring Yii authorization. The host grants `accounts.view` for the
-read-only `admin` directory, which displays up to 20 usernames and states per page. Each change also requires the
-operator's current password, a different target and the corresponding permission. The target grant receives
-`['accountId' => (string) $id]`.
+Set `enableAdministration` to `true` only after configuring Yii authorization.
+[`account/create-admin-role`](installation.md#create-the-first-account) creates the five permissions of this section and
+a role that holds them; create them yourself for [your own role design](examples.md#grant-staff-permissions). The host
+grants `accounts.view` for the read-only `admin` directory, which displays up to 20 usernames and states per page. Each
+change also requires the operator's current password, a different target and the corresponding permission. The target
+grant receives `['accountId' => (string) $id]`.
 
 | Action          | Additional grants and conditions                                                 |
 | --------------- | -------------------------------------------------------------------------------- |
@@ -160,10 +162,11 @@ operator's current password, a different target and the corresponding permission
 | `admin-unblock` | `accounts.unblock` for a blocked target                                          |
 | `admin-reset`   | `accounts.reset` and a configured reset sender for a confirmed, unblocked target |
 
-Reserve `accounts.administrator` for active administrators who can maintain access. A block requires another active
-administrator as its actor. The module locks the pair in ID order and checks authorization again before committing. The
-host remains responsible for role assignment, removal and emergency access. Blocking or unblocking rotates the session
-key. Staff can request a reset to the stored mailbox without seeing or choosing a password.
+`accounts.administrator` is a permission that marks full administrators, not a role. Reserve it for active
+administrators who can maintain access. A block requires another active administrator as its actor. The module locks the
+pair in ID order and checks authorization again before committing. The host remains responsible for role assignment,
+removal and emergency access. Blocking or unblocking rotates the session key. Staff can request a reset to the stored
+mailbox without seeing or choosing a password.
 
 ## Operations and presentation
 

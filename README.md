@@ -97,7 +97,7 @@ return [
             'enableProfile' => true,
             // Links every form to the application's home page.
             'enableHomeLink' => true,
-            // The directory also needs the accounts.* permissions in the application's RBAC.
+            // The directory also needs a role with the staff permissions; `account/create-admin-role` creates it.
             'enableAdministration' => true,
         ],
     ],
@@ -131,11 +131,13 @@ php yii migrate --migrationPath=@yii/rbac/migrations
 Register the
 [console commands](https://github.com/yii2-extensions/user/blob/main/docs/installation.md#create-the-schema) to run the
 account migration. Generate the authenticator key once, before the first request, and keep `config/keys/` out of version
-control. Then create the first administrator, whose password is printed once:
+control. Give the console application the same `authManager` as the web one, then create the `administrator` role with
+the staff permissions, and the first administrator, whose password is printed once:
 
 ```bash
 php yii account/key config/keys/totp-primary.key
-php yii account/create-admin admin admin@example.com
+php yii account/create-admin-role administrator
+php yii account/create-admin admin admin@example.com administrator
 ```
 
 Only the system user that runs `account/key` can enter the directory and read the key. Run it as the user that runs PHP,

@@ -12,17 +12,17 @@ enum Operation: string
     /**
      * Suspends an account and revokes its live sessions and links.
      */
-    case BLOCK = 'accounts.block';
+    case BLOCK = StaffPermission::BLOCK->value;
 
     /**
      * Issues a reset link to the stored address of an active account.
      */
-    case RESET = 'accounts.reset';
+    case RESET = StaffPermission::RESET->value;
 
     /**
      * Restores access without changing the account's confirmation or factor requirements.
      */
-    case UNBLOCK = 'accounts.unblock';
+    case UNBLOCK = StaffPermission::UNBLOCK->value;
 
     /**
      * Checks whether the requested transition is possible for a public directory entry.

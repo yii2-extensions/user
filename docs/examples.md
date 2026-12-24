@@ -97,8 +97,16 @@ echo Html::endForm();
 
 ## Grant staff permissions
 
-Set `enableAdministration` to `true` and create the permissions in the application's RBAC. This console action defines
-two roles: support can look accounts up and send reset links, administrators can also block and unblock.
+Set `enableAdministration` to `true` and create the permissions in the application's RBAC. One command creates them,
+together with an `administrator` role that holds all of them:
+
+```bash
+php yii account/create-admin-role administrator
+```
+
+The [installation guide](installation.md#create-the-first-account) describes how it treats existing items. For your own
+role design, create the items yourself instead. This console action defines two roles: support can look accounts up and
+send reset links, administrators can also block and unblock.
 
 ```php
 use yii\console\Controller;
