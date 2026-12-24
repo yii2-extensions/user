@@ -103,7 +103,7 @@ final class ConsoleAdminRoleTest extends DatabaseTestCase
         self::assertEquals(
             $before,
             array_intersect_key(self::items($after), $before),
-            'Descriptions, rules and dates must be kept.',
+            'Descriptions, rules and stored dates must be kept.',
         );
         self::assertEqualsCanonicalizing(
             array_keys(self::PERMISSIONS),
@@ -382,6 +382,13 @@ final class ConsoleAdminRoleTest extends DatabaseTestCase
         $items = [];
 
         foreach ([...$manager->getRoles(), ...$manager->getPermissions()] as $item) {
+            if ($manager instanceof PhpManager) {
+                // the file manager stores no dates: it reports the time of its items file, which every write moves.
+                $item = clone $item;
+                $item->createdAt = 0;
+                $item->updatedAt = 0;
+            }
+
             $items[$item->name] = $item;
         }
 

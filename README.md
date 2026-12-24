@@ -131,8 +131,8 @@ php yii migrate --migrationPath=@yii/rbac/migrations
 Register the
 [console commands](https://github.com/yii2-extensions/user/blob/main/docs/installation.md#create-the-schema) to run the
 account migration. Generate the authenticator key once, before the first request, and keep `config/keys/` out of version
-control. Then create the `administrator` role with the staff permissions, and the first administrator, whose password is
-printed once:
+control. Give the console application the same `authManager` as the web one, then create the `administrator` role with
+the staff permissions, and the first administrator, whose password is printed once:
 
 ```bash
 php yii account/key config/keys/totp-primary.key

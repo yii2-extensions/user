@@ -107,10 +107,11 @@ return [
 ];
 ```
 
-Run the commands after the migration. They use the `db` component, and `authManager` for roles.
-`account/create-admin-role` creates the permissions of the [staff directory](configuration.md#staff-access) and a role
-that holds them. `account/create-admin` creates the first administrator with a random password and prints it once; it is
-stored nowhere else:
+Run the commands after the migration. They use the `db` component, and `authManager` for roles. The console application
+has its own configuration: give it the same `authManager` as the web application (class, connection and tables, or
+files), or `account/create-admin-role` exits 78 and creates nothing. `account/create-admin-role` creates the permissions
+of the [staff directory](configuration.md#staff-access) and a role that holds them. `account/create-admin` creates the
+first administrator with a random password and prints it once; it is stored nowhere else:
 
 ```bash
 php yii account/create-admin-role administrator
