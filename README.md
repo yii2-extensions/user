@@ -53,83 +53,40 @@ Yii 22, the account migration and local checkouts.
 
 ### Usage
 
-A back office where anyone can register, and staff must prove a second factor on every sign-in. The module owns the
-forms, the tokens and the transactions; the application supplies the mail transport and the admission policy.
-
-```php
-namespace app\accounts;
-
-use RuntimeException;
-use SensitiveParameter;
-use Yii;
-use yii2\extensions\user\confirmation\ConfirmationDelivery;
-use yii2\extensions\user\session\{AccountIdentity, LoginAdmission, LoginDecision};
-
-// One transport per message. The module calls send() only after the database commits the token.
-final readonly class AccountMail implements ConfirmationDelivery
-{
-    public function __construct(private string $subject) {}
-
-    public function send(string $email, #[SensitiveParameter] string $url): void
-    {
-        $sent = Yii::$app->getMailer()->compose()
-            ->setTo($email)
-            ->setSubject($this->subject)
-            ->setTextBody("Open this link to continue:\n\n{$url}")
-            ->send();
-
-        // A failed handoff leaves the account pending; the visitor still sees a neutral receipt.
-        if (!$sent) {
-            throw new RuntimeException(
-                'Account mail delivery failed.',
-            );
-        }
-    }
-}
-
-// Consulted after the password matches, and again when the second proof is submitted.
-final class StaffNeedsSecondFactor implements LoginAdmission
-{
-    public function decide(AccountIdentity $identity): LoginDecision
-    {
-        // Needs the application's authManager component; it is configured below.
-        $staff = Yii::$app
-            ->getAuthManager()
-            ->checkAccess($identity->getId(), 'accounts.view');
-
-        // Staff without an enrolled authenticator cannot sign in at all, so enroll them before granting the role.
-        return $staff ? LoginDecision::REQUIRES_SECOND_FACTOR : LoginDecision::COMPLETE;
-    }
-}
-```
+A back office where anyone can register, and an account with an authenticator proves it on every sign-in. The module
+owns the forms, the tokens and the transactions; the application needs only configuration and a `mailer` component.
 
 Mount the module and point Yii's `user` component at its identity:
 
 ```php
-use app\accounts\{AccountMail, StaffNeedsSecondFactor};
 use yii2\extensions\user\AccountsModule;
 use yii2\extensions\user\factor\Authenticator;
-use yii2\extensions\user\link\LinkSender;
-use yii2\extensions\user\session\AccountIdentity;
+use yii2\extensions\user\link\{LinkSender, MailDelivery};
+use yii2\extensions\user\session\{AccountIdentity, PasswordAdmission};
 
 // These paths assume pretty URLs, enabled below. Without them, point each link at the query route instead,
 // for example 'https://accounts.example.com/index.php?r=account%2Fconfirm'.
 // Links require HTTPS. Only 'localhost', '127.0.0.1' and '[::1]' also accept HTTP, for local development.
 $site = 'https://accounts.example.com/account';
+$from = ['noreply@example.com' => 'Example'];
 
 return [
     'modules' => [
         'account' => [
             'class' => AccountsModule::class,
-            'loginAdmission' => new StaffNeedsSecondFactor(),
+            // A matching password signs in, unless the owner enrolled an authenticator.
+            'loginAdmission' => new PasswordAdmission(),
             'signedInRoute' => '/account/security',
             // Off by default. A new account cannot sign in until its mailbox is confirmed.
             'enableRegistration' => true,
-            'confirmationDelivery' => new AccountMail('Confirm your email address'),
+            'confirmationDelivery' => new MailDelivery('Confirm your email address', $from),
             'confirmationUrl' => "{$site}/confirm",
             // Each sender builds its link from this trusted URL, never from the request host.
-            'passwordReset' => new LinkSender("{$site}/reset", new AccountMail('Reset your password')),
-            'emailChange' => new LinkSender("{$site}/verify-email", new AccountMail('Verify your new email address')),
+            'passwordReset' => new LinkSender("{$site}/reset", new MailDelivery('Reset your password', $from)),
+            'emailChange' => new LinkSender(
+                "{$site}/verify-email",
+                new MailDelivery('Verify your new email address', $from),
+            ),
             // A 32-byte key file outside version control encrypts every authenticator seed.
             // Losing it locks enrolled accounts out.
             'authenticator' => new Authenticator(
@@ -138,12 +95,14 @@ return [
                 ['primary' => file_get_contents(__DIR__ . '/keys/totp-primary.key')],
             ),
             'enableProfile' => true,
+            // Links every form to the application's home page.
+            'enableHomeLink' => true,
             // The directory also needs the accounts.* permissions in the application's RBAC.
             'enableAdministration' => true,
         ],
     ],
     'components' => [
-        // StaffNeedsSecondFactor and the staff directory read permissions from it on every sign-in.
+        // The staff directory reads its permissions from it.
         'authManager' => [
             'class' => \yii\rbac\DbManager::class,
         ],
@@ -159,33 +118,40 @@ return [
 ];
 ```
 
+`MailDelivery` and `PasswordAdmission` cover the usual case; an application may still write its own
+[delivery](https://github.com/yii2-extensions/user/blob/main/docs/configuration.md#register-and-send-links) or
+[admission policy](https://github.com/yii2-extensions/user/blob/main/docs/examples.md#choose-who-may-sign-in).
+
 `DbManager` keeps roles and permissions in its own tables. Create them once, next to the account tables:
 
 ```bash
 php yii migrate --migrationPath=@yii/rbac/migrations
 ```
 
-Generate the authenticator key once, before the first request, and keep `config/keys/` out of version control:
+Register the
+[console commands](https://github.com/yii2-extensions/user/blob/main/docs/installation.md#create-the-schema) to run the
+account migration. Generate the authenticator key once, before the first request, and keep `config/keys/` out of version
+control. Then create the first administrator, whose password is printed once:
 
 ```bash
-mkdir -p -m 700 config/keys
-php -r 'umask(0077); $k = "config/keys/totp-primary.key"; fwrite(fopen($k, "x"), random_bytes(32)) || unlink($k) && exit(1);'
+php yii account/key config/keys/totp-primary.key
+php yii account/create-admin admin admin@example.com
 ```
 
-Only the account that runs these commands can enter the directory and read the key. Run them as the account that runs
-PHP, or give that account both: reading the key also needs access to `config/keys/`.
+Only the system user that runs `account/key` can enter the directory and read the key. Run it as the user that runs PHP,
+or give that user both: reading the key also needs access to `config/keys/`.
 
 What that configuration does, route by route:
 
-| Route              | What happens                                                                                                                                                     |
-| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `account/register` | Creates a pending account. A taken username or email gets the same receipt as a new one, so the form never reveals who is registered.                            |
-| `account/confirm`  | Proves the mailbox once, within an hour, and leaves the visitor signed out.                                                                                      |
-| `account/login`    | Verifies the password, then asks `StaffNeedsSecondFactor`. An enrolled account stays a guest until `account/challenge` accepts a device code or a recovery code. |
-| `account/recover`  | Mails a 30-minute reset link. Choosing the new password signs every session out and keeps the authenticator enrolled.                                            |
-| `account/setup`    | Shows the QR code after the owner reenters the password, then prints eight recovery codes.                                                                       |
-| `account/email`    | Changes the sign-in address only after the new mailbox proves the link.                                                                                          |
-| `account/admin`    | Lists accounts for staff. Block, unblock and reset each need their own permission and the operator's current password.                                           |
+| Route              | What happens                                                                                                                                                 |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `account/register` | Creates a pending account. A taken username or email gets the same receipt as a new one, so the form never reveals who is registered.                        |
+| `account/confirm`  | Proves the mailbox once, within an hour, and leaves the visitor signed out.                                                                                  |
+| `account/login`    | Verifies the password, then asks the admission policy. An enrolled account stays a guest until `account/challenge` accepts a device code or a recovery code. |
+| `account/recover`  | Mails a 30-minute reset link. Choosing the new password signs every session out and keeps the authenticator enrolled.                                        |
+| `account/setup`    | Shows the QR code after the owner reenters the password, then prints eight recovery codes.                                                                   |
+| `account/email`    | Changes the sign-in address only after the new mailbox proves the link.                                                                                      |
+| `account/admin`    | Lists accounts for staff. Block, unblock and reset each need their own permission and the operator's current password.                                       |
 
 Guards, `access` filters and `Yii::$app->user` keep working as in any Yii application: the module signs the identity in
 and the rest of the application reads it.

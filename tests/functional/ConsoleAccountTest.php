@@ -4,28 +4,23 @@ declare(strict_types=1);
 
 namespace yii2\extensions\user\tests\functional;
 
-use ArrayObject;
 use PHPUnit\Framework\Attributes\{DataProviderExternal, Group, TestWith};
 use Yii;
 use yii\console\{Application, ExitCode};
 use yii2\extensions\user\console\AccountController;
 use yii2\extensions\user\session\PasswordAuthentication;
 use yii2\extensions\user\tests\provider\ConsoleAccountProvider;
-use yii2\extensions\user\tests\support\{DatabaseTestCase, StreamCapture};
+use yii2\extensions\user\tests\support\{ConsoleRun, DatabaseTestCase};
 
 use function fclose;
 use function fopen;
 use function fwrite;
-use function implode;
 use function rewind;
 use function str_repeat;
-use function stream_filter_remove;
 use function substr;
 use function sys_get_temp_dir;
 
 use const DIRECTORY_SEPARATOR;
-use const STDERR;
-use const STDOUT;
 
 /**
  * Functional tests for {@see AccountController} in a Yii console application.
@@ -350,34 +345,15 @@ final class ConsoleAccountTest extends DatabaseTestCase
 
         $this->controller->input = $stream;
 
-        /** @var ArrayObject<int, string> $output */
-        $output = new ArrayObject();
-        /** @var ArrayObject<int, string> $errors */
-        $errors = new ArrayObject();
-
-        $filters = [
-            StreamCapture::start(STDOUT, $output),
-            StreamCapture::start(STDERR, $errors),
-        ];
-
         try {
-            $code = $this->controller->runAction('create', [$username, $email]);
+            $run = ConsoleRun::of($this->controller, 'create', [$username, $email]);
         } finally {
-            foreach ($filters as $filter) {
-                stream_filter_remove($filter);
-            }
-
             fclose($stream);
-
-            $this->output = implode('', $output->getArrayCopy());
-            $this->errors = implode('', $errors->getArrayCopy());
         }
 
-        self::assertIsInt(
-            $code,
-            'The command must return an exit code.',
-        );
+        $this->output = $run->output;
+        $this->errors = $run->errors;
 
-        return $code;
+        return $run->code;
     }
 }

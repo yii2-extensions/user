@@ -10,7 +10,7 @@ use yii\web\Application;
 use yii2\extensions\user\confirmation\{Confirmation, ConfirmationDelivery};
 use yii2\extensions\user\factor\Authenticator;
 use yii2\extensions\user\link\LinkSender;
-use yii2\extensions\user\session\{AccountController, LoginAdmission};
+use yii2\extensions\user\session\{AccountController, LoginAdmission, PasswordAdmission};
 
 use function trim;
 
@@ -51,6 +51,10 @@ final class AccountsModule extends Module
      */
     public bool $enableAdministration = false;
     /**
+     * Shows a link to the application's home page, labeled with the application name, above every packaged form.
+     */
+    public bool $enableHomeLink = false;
+    /**
      * Allows signed-in users to edit their public profile.
      */
     public bool $enableProfile = false;
@@ -59,7 +63,8 @@ final class AccountsModule extends Module
      */
     public bool $enableRegistration = false;
     /**
-     * Policy consulted after password verification. Login requires a configured policy.
+     * Policy consulted after password verification. Login requires a configured policy; {@see PasswordAdmission} is the
+     * one for applications without a rule of their own.
      */
     public LoginAdmission|null $loginAdmission = null;
     /**
@@ -86,7 +91,8 @@ final class AccountsModule extends Module
     public string $signedInRoute = '/site/index';
     /**
      * PHP layout file or Yii alias, or `null` to use the packaged layout.
-     * The layout receives the rendered form in `$content` and the translated page title in `$title`.
+     * The layout receives the rendered form in `$content`, the translated page title in `$title` and, in `$homeUrl`, the
+     * home page URL or `null` when {@see $enableHomeLink} is off.
      */
     public string|null $viewLayout = null;
     /**

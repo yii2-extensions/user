@@ -79,6 +79,7 @@ abstract class AccountAction extends Action
         }
 
         $this->owner();
+
         $app = $this->application();
 
         return new Administration($app->getDb(), $app->getUser(), $module->passwordReset);
@@ -249,13 +250,17 @@ abstract class AccountAction extends Action
      */
     final protected function renderAccountPage(string $file, #[SensitiveParameter] array $params, string $title): string
     {
-        $view = $this->application()->getView();
+        $app = $this->application();
+        $module = $this->accountsModule();
+
+        $view = $app->getView();
         $content = $view->renderFile(Yii::getAlias($file), $params, $this);
 
         return $view->renderFile(
-            Yii::getAlias($this->accountsModule()->viewLayout ?? __DIR__ . '/../views/layout.php'),
+            Yii::getAlias($module->viewLayout ?? __DIR__ . '/../views/layout.php'),
             [
                 'content' => $content,
+                'homeUrl' => $module->enableHomeLink ? $app->getHomeUrl() : null,
                 'title' => $title,
             ],
             $this,

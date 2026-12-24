@@ -5,6 +5,7 @@ URLs if you choose another one.
 
 ## Choose who may sign in
 
+`PasswordAdmission` covers an application without a rule of its own. Write a policy when more than the password decides.
 The admission policy runs after the password matches and again when a second proof is submitted. It receives the account
 identity and returns one of three decisions.
 
@@ -177,15 +178,15 @@ foreach (['accounts.block', 'accounts.unblock', 'accounts.reset'] as $name) {
 ## Provision and rotate the authenticator key
 
 Generate one random 32-byte key per deployment and keep it in a file outside version control. The same file must reach
-every worker and every restore. Mode `x` refuses to overwrite an existing key.
+every worker and every restore. An existing key is never overwritten.
 
 ```bash
-mkdir -p -m 700 config/keys
-php -r 'umask(0077); $k = "config/keys/totp-primary.key"; fwrite(fopen($k, "x"), random_bytes(32)) || unlink($k) && exit(1);'
+php yii account/key config/keys/totp-primary.key
 ```
 
-Only the account that runs these commands can enter the directory and read the key. Run them as the account that runs
-PHP, or give that account both: reading the key also needs access to `config/keys/`.
+Only the account that runs the command can enter the directory and read the key. Run it as the account that runs PHP, or
+give that account both: reading the key also needs access to `config/keys/`. The
+[configuration guide](configuration.md#authenticator-and-recovery) has an equivalent shell command.
 
 Rotate in two deployments. First generate `config/keys/totp-2027-01.key` the same way, add it to the ring under a new ID
 and keep `primary` as the active ID, until every worker and every restore has the file and the entry. Only then select
@@ -219,6 +220,8 @@ A key ID uses 1 to 32 letters, digits, underscores or hyphens. The issuer appear
 cannot contain a colon or a percent sign.
 
 ## Replace the packaged forms
+
+To add only a link back to the application, set the module's `enableHomeLink` to `true`; it needs no layout file.
 
 Point a form at an application view. The variables differ per form: each packaged template under `src/session/views/`
 lists, at its top, exactly what the replacement of the same name receives.

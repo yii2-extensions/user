@@ -11,18 +11,28 @@ use yii\base\InvalidConfigException;
 use yii\console\{Controller, ExitCode};
 use yii2\extensions\user\registration\{AccountRecord, Credentials, Registration};
 
+use function bin2hex;
+use function dirname;
 use function escapeshellarg;
+use function fclose;
 use function fgets;
+use function fopen;
+use function fwrite;
 use function is_callable;
+use function is_file;
 use function is_string;
+use function mkdir;
 use function preg_replace;
+use function random_bytes;
 use function trim;
+use function umask;
+use function unlink;
 
 use const DIRECTORY_SEPARATOR;
 use const STDIN;
 
 /**
- * Creates accounts from the command line on the application's `db` component.
+ * Creates accounts and the authenticator key from the command line, on the application's `db` component.
  *
  * Register it in the console application's `controllerMap`.
  */
@@ -57,25 +67,10 @@ final class AccountController extends Controller
      */
     public function actionCreate(string $username, string $email): int
     {
-        if (!Credentials::validUsername($username)) {
-            return $this->fail(
-                'The username must contain 3 to 32 lowercase ASCII letters, digits or underscores.',
-                ExitCode::DATAERR,
-            );
-        }
+        $code = $this->check($username, $email);
 
-        if (Credentials::email($email) === null) {
-            return $this->fail(
-                'The email address is not valid.',
-                ExitCode::DATAERR,
-            );
-        }
-
-        if (AccountRecord::getDb()->getTableSchema(AccountRecord::tableName()) === null) {
-            return $this->fail(
-                'The account tables do not exist. Run the account migration first.',
-                ExitCode::CONFIG,
-            );
+        if ($code !== ExitCode::OK) {
+            return $code;
         }
 
         $password = $this->line('Password');
@@ -117,7 +112,140 @@ final class AccountController extends Controller
             );
         }
 
-        $this->stdout("Created account {$id}.\n");
+        $this->stdout(
+            "Created account {$id}.\n",
+        );
+
+        return ExitCode::OK;
+    }
+
+    /**
+     * Creates the first administrator with a random password, which is printed once and stored nowhere else.
+     *
+     * Nothing changes when the username or the email is taken, so the command can run on every deployment.
+     *
+     * @param string $username 3 to 32 lowercase ASCII letters, digits or underscores.
+     * @param string $email Mailbox of the account, stored as confirmed.
+     * @param string|null $role Existing RBAC role to assign through the `authManager` component.
+     *
+     * @throws RuntimeException if the account cannot be stored safely.
+     *
+     * @return int Exit code.
+     */
+    public function actionCreateAdmin(string $username, string $email, string|null $role = null): int
+    {
+        $code = $this->check($username, $email);
+
+        if ($code !== ExitCode::OK) {
+            return $code;
+        }
+
+        $auth = Yii::$app->getAuthManager();
+
+        $grant = $role === null ? null : $auth?->getRole($role);
+
+        if ($role !== null && $grant === null) {
+            return $this->fail(
+                $auth === null
+                    ? "The role '{$role}' needs an 'authManager' component."
+                    : "The 'authManager' component has no role '{$role}'.",
+                ExitCode::CONFIG,
+            );
+        }
+
+        $password = bin2hex(random_bytes(16));
+
+        try {
+            $id = (new Registration(Yii::$app->getDb()))->createConfirmed($username, $email, $password);
+        } catch (InvalidConfigException $failure) {
+            return $this->fail(
+                $failure->getMessage(),
+                ExitCode::CONFIG,
+            );
+        }
+
+        if ($id === null) {
+            $this->stdout(
+                "The username or email is already taken; nothing changed.\n",
+            );
+
+            return ExitCode::OK;
+        }
+
+        // Printed before the role is assigned, so a failure there does not lose the password.
+        $this->stdout(
+            "Created account {$id}. Its password is shown only once:\n"
+            . "  Username: {$username}\n"
+            . "  Password: {$password}\n",
+        );
+
+        // An assignment left by a deleted database may already name this ID.
+        if ($grant !== null && $auth->getAssignment($grant->name, $id) === null) {
+            $auth->assign($grant, $id);
+        }
+
+        return ExitCode::OK;
+    }
+
+    /**
+     * Creates the file with the random 32-byte key that encrypts the authenticator secrets.
+     *
+     * An existing file is never changed. Keep a backup of it: without the key, accounts with two-step verification
+     * cannot sign in. Only the current system user can read the file, and enter its directory when the command creates
+     * it.
+     *
+     * @param string $file Path or Yii alias of the key file, outside the web root and version control.
+     *
+     * @return int Exit code.
+     */
+    public function actionKey(string $file): int
+    {
+        $file = Yii::getAlias($file);
+
+        if (is_file($file)) {
+            $this->stdout("The key file '{$file}' already exists and was not changed.\n");
+
+            return ExitCode::OK;
+        }
+
+        $directory = dirname($file);
+
+        // Any failure here surfaces when the file is opened. Only the last directory is private, as with `mkdir -p -m`.
+        @mkdir(dirname($directory), recursive: true);
+
+        $umask = umask(0o077);
+
+        @mkdir($directory);
+
+        // Mode `x` refuses a file that another process has created in the meantime.
+        $handle = @fopen($file, 'x');
+
+        umask($umask);
+
+        if ($handle === false) {
+            return $this->fail(
+                "Unable to create the key file '{$file}'. Check the permissions of its directory.",
+                ExitCode::CANTCREAT,
+            );
+        }
+
+        $written = @fwrite($handle, random_bytes(32));
+
+        fclose($handle);
+
+        if ($written !== 32) {
+            // The next run must not take an incomplete key for an existing one.
+            unlink($file);
+
+            return $this->fail(
+                "Unable to write the key file '{$file}'.",
+                ExitCode::IOERR,
+            );
+        }
+
+        $this->stdout(
+            "Created the key file '{$file}'. Keep a backup of it.\n",
+        );
 
         return ExitCode::OK;
     }
@@ -146,6 +274,40 @@ final class AccountController extends Controller
             $this->stty($mode);
             $this->stderr("\n");
         }
+    }
+
+    /**
+     * Verifies the identifiers and the schema before the command creates anything, and reports the first problem.
+     *
+     * @param string $username Username argument.
+     * @param string $email Email argument.
+     *
+     * @return int Exit code, {@see ExitCode::OK} when an account can be created.
+     */
+    private function check(string $username, string $email): int
+    {
+        if (!Credentials::validUsername($username)) {
+            return $this->fail(
+                'The username must contain 3 to 32 lowercase ASCII letters, digits or underscores.',
+                ExitCode::DATAERR,
+            );
+        }
+
+        if (Credentials::email($email) === null) {
+            return $this->fail(
+                'The email address is not valid.',
+                ExitCode::DATAERR,
+            );
+        }
+
+        if (AccountRecord::getDb()->getTableSchema(AccountRecord::tableName()) === null) {
+            return $this->fail(
+                'The account tables do not exist. Run the account migration first.',
+                ExitCode::CONFIG,
+            );
+        }
+
+        return ExitCode::OK;
     }
 
     /**
@@ -203,6 +365,7 @@ final class AccountController extends Controller
         }
 
         $argument = escapeshellarg($argument);
+
         $output = ($this->shell)("stty {$argument} 2>/dev/null");
 
         return is_string($output)

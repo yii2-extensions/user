@@ -107,7 +107,21 @@ return [
 ];
 ```
 
-Run the command after the migration. It uses the `db` component and prompts twice for the password:
+Run the commands after the migration. They use the `db` component. `account/create-admin` creates the first
+administrator with a random password and prints it once; it is stored nowhere else:
+
+```bash
+php yii account/create-admin admin admin@example.com administrator
+```
+
+The third argument is optional: an existing role of the application's `authManager`, such as the one in
+[Grant staff permissions](examples.md#grant-staff-permissions). The package defines no roles. The command checks the
+role before it creates the account, so a missing role or `authManager` stores nothing. When the username or email is
+taken it changes nothing, assigns no role and exits with code 0, so a deployment script can repeat it. If storing the
+assignment itself fails, the account and its printed password remain: assign the role yourself, because a repeated run
+changes nothing.
+
+`account/create` creates an account with a password of your choice and prompts for it twice:
 
 ```bash
 php yii account/create admin admin@example.com
@@ -121,18 +135,20 @@ php yii account/create admin admin@example.com < /path/to/password-file
 ```
 
 The [username, email and password rules](configuration.md#register-and-send-links) of the registration form apply. On
-success the command prints one line with the account ID, such as `Created account 1.`. Failures go to standard error.
+success `account/create` prints one line with the account ID, such as `Created account 1.`. Failures go to standard
+error. The exit codes apply to both commands, except that `account/create-admin` reads no password and reports a taken
+identifier with code 0.
 
-| Exit code | Meaning                                                                             |
-| --------- | ----------------------------------------------------------------------------------- |
-| 0         | The account was created.                                                            |
-| 1         | An argument is missing or the database failed.                                      |
-| 65        | The username, email or password is invalid, or the repeated password differs.       |
-| 66        | No password was provided.                                                           |
-| 73        | The username or email is already taken.                                             |
-| 78        | The account tables do not exist, or the connection or PHP lacks a required feature. |
+| Exit code | Meaning                                                                                         |
+| --------- | ----------------------------------------------------------------------------------------------- |
+| 0         | The account was created.                                                                        |
+| 1         | An argument is missing or the database failed.                                                  |
+| 65        | The username, email or password is invalid, or the repeated password differs.                   |
+| 66        | No password was provided.                                                                       |
+| 73        | The username or email is already taken.                                                         |
+| 78        | The account tables or the role do not exist, or the connection or PHP lacks a required feature. |
 
-The command assigns no roles. Sign-in still requires the module's
+`account/create` assigns no roles. Sign-in still requires the module's
 [admission policy](configuration.md#admission-and-sessions).
 
 ## Start the web application

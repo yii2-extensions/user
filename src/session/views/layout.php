@@ -9,9 +9,18 @@ use yii2\extensions\user\session\assets\AccountAsset;
 /**
  * @var View $this Current web view.
  * @var string $content Already-rendered form markup.
+ * @var string|null $homeUrl Optional URL of the application's home page, linked above the form.
  * @var string|null $title Optional document title. Defaults to the login title.
  */
 AccountAsset::register($this);
+
+$homeLink = isset($homeUrl)
+    ? Html::a(
+        '<span aria-hidden="true">&larr;</span>&nbsp;' . Html::encode(Yii::$app->name),
+        $homeUrl,
+        ['class' => 'ua-switch'],
+    ) . "\n"
+    : '';
 
 $this->beginPage();
 ?>
@@ -32,7 +41,7 @@ $this->beginPage();
         <p class="ua-owner" dir="auto"><?= Html::encode(Yii::$app->name) ?></p>
     </div>
     <div class="ua-sheet">
-        <?= $content ?>
+        <?= $homeLink . $content ?>
     </div>
 </main>
 <?php $this->endBody() ?>
