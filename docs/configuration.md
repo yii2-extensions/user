@@ -8,22 +8,20 @@ controller applies Yii's standard CSRF validation and allows only `POST` for `lo
 
 ## Admission and sessions
 
-The application provides a `LoginAdmission` policy through `AccountsModule::$loginAdmission`. This example accepts an
-active account with a verified password and lets the module enforce any already enrolled authenticator.
+`AccountsModule::$loginAdmission` holds the policy that decides who may sign in. It is required: without one, the
+sign-in page fails with a configuration error. `PasswordAdmission` accepts an active account with a verified password
+and lets the module enforce any already enrolled authenticator.
 
 ```php
-namespace app\security;
+use yii2\extensions\user\session\PasswordAdmission;
 
-use yii2\extensions\user\session\{AccountIdentity, LoginAdmission, LoginDecision};
-
-final class AppLoginAdmission implements LoginAdmission
-{
-    public function decide(AccountIdentity $identity): LoginDecision
-    {
-        return LoginDecision::COMPLETE;
-    }
-}
+return [
+    'loginAdmission' => new PasswordAdmission(),
+];
 ```
+
+An application may still write its own policy: implement `yii2\extensions\user\session\LoginAdmission`, as in
+[this example](examples.md#choose-who-may-sign-in).
 
 Return `LoginDecision::DENY` to refuse access. Use `LoginDecision::REQUIRES_SECOND_FACTOR` for users who must already be
 enrolled. Establish enrollment before enforcing that policy. A user without an enrolled device cannot pass this
@@ -41,41 +39,37 @@ fit 254 bytes. Passwords are preserved as submitted, must contain 15–1,024 byt
 module hashes new passwords with Argon2id. Sign-in trims the submitted username and lowercases its ASCII letters before
 the lookup, so `Member` signs in to `member`.
 
-Configure a host adapter per message type. The confirmation adapter implements
-`yii2\extensions\user\confirmation\ConfirmationDelivery`. The reset and change adapters implement
-`yii2\extensions\user\link\LinkDelivery`. A host using a Yii mailer can implement `send` as follows. Configure the
-sender address on that mailer and adapt the subject and text for each purpose.
+Configure one delivery per message type. `MailDelivery` sends a plain text message through the application's `mailer`
+component. Its first argument is the subject, which also opens the text. The optional second argument is the sender, an
+address or an `[address => name]` map; without it, the message keeps the sender configured on the mailer
+(`messageConfig`).
 
-```php
-public function send(string $email, #[\SensitiveParameter] string $url): void
-{
-    $mailer = \Yii::$app->getMailer();
-    $message = $mailer->compose()
-        ->setTo($email)
-        ->setSubject('Confirm your email address')
-        ->setTextBody("Open this link to confirm your email address:\n\n" . $url);
-
-    if (!$mailer->send($message)) {
-        throw new \RuntimeException('Confirmation email delivery failed.');
-    }
-}
-```
+An application may still write its own transport: implement `yii2\extensions\user\link\LinkDelivery` for the reset and
+change links, or `yii2\extensions\user\confirmation\ConfirmationDelivery`, which extends it, for the confirmation. Throw
+an exception from `send()` when the message is not accepted.
 
 Use trusted, absolute HTTPS URLs. A Yii query route such as
 `https://accounts.example.test/index.php?r=account%2Fconfirm` also works. For local development only, the hosts
 `localhost`, `127.0.0.1` and `[::1]` accept `http`, with any port; anything reachable from another machine needs HTTPS.
-Omit credentials, fragments and the token. The host supplies `$confirmationMail`, `$resetMail` and `$changeMail`. Merge
-these settings into the module definition.
+Omit credentials, fragments and the token. Merge these settings into the module definition.
 
 ```php
-use yii2\extensions\user\link\LinkSender;
+use yii2\extensions\user\link\{LinkSender, MailDelivery};
+
+$from = ['noreply@example.test' => 'Example'];
 
 return [
     'enableRegistration' => true,
-    'confirmationDelivery' => $confirmationMail,
+    'confirmationDelivery' => new MailDelivery('Confirm your email address', $from),
     'confirmationUrl' => 'https://accounts.example.test/account/confirm',
-    'passwordReset' => new LinkSender('https://accounts.example.test/account/reset', $resetMail),
-    'emailChange' => new LinkSender('https://accounts.example.test/account/verify-email', $changeMail),
+    'passwordReset' => new LinkSender(
+        'https://accounts.example.test/account/reset',
+        new MailDelivery('Reset your password', $from),
+    ),
+    'emailChange' => new LinkSender(
+        'https://accounts.example.test/account/verify-email',
+        new MailDelivery('Verify your new email address', $from),
+    ),
     'enableProfile' => true,
 ];
 ```
@@ -103,15 +97,24 @@ Resetting a password retains the enrolled authenticator. The profile's public em
 ## Authenticator and recovery
 
 Provision an independent random 32-byte encryption key in a file that only the application can read. Exclude the
-directory from version control and never place it under the web root. Mode `x` refuses to overwrite an existing key.
+directory from version control and never place it under the web root. With the
+[console controller](installation.md#create-the-first-account) registered, run:
+
+```bash
+php yii account/key config/keys/totp-primary.key
+```
+
+The argument is a path or a Yii alias. The command never overwrites a file: when the key exists, it says so and exits
+with code 0. It exits with code 73 when it cannot create the file and 74 when it cannot write the whole key. This shell
+command produces the same directory and file without the console controller, and fails when the key exists:
 
 ```bash
 mkdir -p -m 700 config/keys
 php -r 'umask(0077); $k = "config/keys/totp-primary.key"; fwrite(fopen($k, "x"), random_bytes(32)) || unlink($k) && exit(1);'
 ```
 
-Only the account that runs these commands can enter the directory and read the key. Run them as the account that runs
-PHP, or give that account both: reading the key also needs access to `config/keys/`.
+Only the account that runs the command can enter the directory and read the key. Run it as the account that runs PHP, or
+give that account both: reading the key also needs access to `config/keys/`.
 
 Keep the same keys across workers, deployments and restores. Never generate a fresh deployment key during request
 handling. This example reads the raw bytes from a configuration file in `config/`.
@@ -182,6 +185,9 @@ key. Staff can request a reset to the stored mailbox without seeing or choosing 
 - Account commands keep SQL placeholders in Yii logs, profiling and SQL error diagnostics. Redact request URIs, form
   data, session contents, keys, QR data and mail bodies in proxies, tracing and error reporting. Review Yii log targets'
   `logVars` and `maskVars`. Keep debug tooling disabled for real credentials.
+- Set `enableHomeLink` to `true` to show a link to the application's home page, labeled with the application name, above
+  every form of the packaged layout. A layout configured in `viewLayout` receives the URL in `$homeUrl`, which is `null`
+  while the option is off.
 - For template changes use `loginView`, `registrationView`, `confirmationView`, `resendView` and `viewLayout`.
   Additional forms use `views` keyed by action ID, with `recovery-codes` for the one-time list. Configure
   `yii2\extensions\user\session\assets\AccountAsset` through `assetManager.bundles` to change the stylesheet. The views
