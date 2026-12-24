@@ -58,7 +58,7 @@ final readonly class Administration
             && self::canView($this->user)
             && $id !== (string) $this->user->getId()
             && ($operation !== Operation::RESET || $this->reset !== null)
-            && ($operation !== Operation::BLOCK || $this->user->can('accounts.administrator', [], false))
+            && ($operation !== Operation::BLOCK || $this->user->can(StaffPermission::ADMINISTRATOR->value, [], false))
             && $this->user->can($operation->value, ['accountId' => $id]);
     }
 
@@ -69,7 +69,7 @@ final readonly class Administration
      */
     public static function canView(User $user): bool
     {
-        return $user->getIdentity() instanceof AccountIdentity && $user->can('accounts.view', [], false);
+        return $user->getIdentity() instanceof AccountIdentity && $user->can(StaffPermission::VIEW->value, [], false);
     }
 
     /**
@@ -241,7 +241,11 @@ final readonly class Administration
      */
     private static function listed(array $row): array
     {
-        return ['id' => Row::id($row, 'id'), 'username' => Row::string($row, 'username'), ...self::state($row)];
+        return [
+            'id' => Row::id($row, 'id'),
+            'username' => Row::string($row, 'username'),
+            ...self::state($row),
+        ];
     }
 
     /**
@@ -288,6 +292,9 @@ final readonly class Administration
      */
     private static function state(array $row): array
     {
-        return ['confirmed_at' => Row::id($row, 'confirmed_at'), 'blocked_at' => Row::id($row, 'blocked_at')];
+        return [
+            'confirmed_at' => Row::id($row, 'confirmed_at'),
+            'blocked_at' => Row::id($row, 'blocked_at'),
+        ];
     }
 }

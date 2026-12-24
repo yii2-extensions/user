@@ -107,15 +107,25 @@ return [
 ];
 ```
 
-Run the commands after the migration. They use the `db` component. `account/create-admin` creates the first
-administrator with a random password and prints it once; it is stored nowhere else:
+Run the commands after the migration. They use the `db` component, and `authManager` for roles.
+`account/create-admin-role` creates the permissions of the [staff directory](configuration.md#staff-access) and a role
+that holds them. `account/create-admin` creates the first administrator with a random password and prints it once; it is
+stored nowhere else:
 
 ```bash
+php yii account/create-admin-role administrator
 php yii account/create-admin admin admin@example.com administrator
 ```
 
-The third argument is optional: an existing role of the application's `authManager`, such as the one in
-[Grant staff permissions](examples.md#grant-staff-permissions). The package defines no roles. The command checks the
+The argument of `account/create-admin-role` is the role name, `administrator` by default. The command works with
+`PhpManager` and `DbManager`; create the directory of the `PhpManager` files or the tables of `DbManager` first. It only
+adds what is missing, so a deployment script can repeat it: existing permissions keep their descriptions and rules, an
+existing role gains only the staff permissions it does not hold, directly or through another role, and assignments never
+change. When a role with that name already exists, every account that holds it gains staff access. Choose another name
+if that is not intended.
+
+The third argument of `account/create-admin` is optional: an existing role of the application's `authManager`, created
+by `account/create-admin-role` or by [your own role design](examples.md#grant-staff-permissions). The command checks the
 role before it creates the account, so a missing role or `authManager` stores nothing. When the username or email is
 taken it changes nothing, assigns no role and exits with code 0, so a deployment script can repeat it. If storing the
 assignment itself fails, the account and its printed password remain: assign the role yourself, because a repeated run
@@ -136,8 +146,8 @@ php yii account/create admin admin@example.com < /path/to/password-file
 
 The [username, email and password rules](configuration.md#register-and-send-links) of the registration form apply. On
 success `account/create` prints one line with the account ID, such as `Created account 1.`. Failures go to standard
-error. The exit codes apply to both commands, except that `account/create-admin` reads no password and reports a taken
-identifier with code 0.
+error. The exit codes apply to both account commands, except that `account/create-admin` reads no password and reports a
+taken identifier with code 0.
 
 | Exit code | Meaning                                                                                         |
 | --------- | ----------------------------------------------------------------------------------------------- |
@@ -147,6 +157,11 @@ identifier with code 0.
 | 66        | No password was provided.                                                                       |
 | 73        | The username or email is already taken.                                                         |
 | 78        | The account tables or the role do not exist, or the connection or PHP lacks a required feature. |
+
+`account/create-admin-role` exits with code 0 when the role holds every staff permission, 1 when the authorization
+manager cannot read or store its items, 65 when the role name is empty and 78 when there is no `authManager` or a name
+already belongs to the other kind of item: a permission where the role is needed, or a role where a permission is
+needed. With codes 65 and 78 nothing changes.
 
 `account/create` assigns no roles. Sign-in still requires the module's
 [admission policy](configuration.md#admission-and-sessions).
