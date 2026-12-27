@@ -21,7 +21,8 @@ final class AdminCreateAction extends StaffAction
      *
      * @throws ForbiddenHttpException if the operator cannot create accounts.
      *
-     * @return Response|string Creation form or a redirect to the details of the new account.
+     * @return Response|string Creation form or a redirect to the new account, or to the directory when the host
+     * denies its details.
      */
     #[Override]
     public function run(): Response|string
@@ -49,7 +50,9 @@ final class AdminCreateAction extends StaffAction
             );
 
             if (!$result instanceof CreationFailure) {
-                return $this->completed('admin-view', ['id' => $result]);
+                return $service->allowsView($result)
+                    ? $this->completed('admin-view', ['id' => $result])
+                    : $this->completed('admin');
             }
 
             $failure = $result->value;

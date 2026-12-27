@@ -8,10 +8,12 @@ use ArrayObject;
 use PHPUnit\Framework\Attributes\{DataProviderExternal, Group};
 use RuntimeException;
 use Yii;
+use yii\base\Event;
 use yii\console\{Application, ExitCode};
 use yii\helpers\FileHelper;
 use yii\rbac\{Assignment, ManagerInterface, PhpManager, Role};
 use yii2\extensions\user\console\AccountController;
+use yii2\extensions\user\registration\IdentityRecord;
 use yii2\extensions\user\session\PasswordAuthentication;
 use yii2\extensions\user\tests\provider\{ConsoleAccountProvider, ConsoleAdminProvider};
 use yii2\extensions\user\tests\support\{ConsoleRun, DatabaseTestCase, StreamCapture};
@@ -19,6 +21,7 @@ use yii2\extensions\user\tests\support\{ConsoleRun, DatabaseTestCase, StreamCapt
 use function array_keys;
 use function array_values;
 use function bin2hex;
+use function count;
 use function implode;
 use function preg_match;
 use function random_bytes;
@@ -75,6 +78,60 @@ final class ConsoleAdminTest extends DatabaseTestCase
             $roles,
             array_keys($manager?->getAssignments((string) $identity->getId()) ?? []),
             'Only the requested role may be assigned.',
+        );
+    }
+
+    public function testKeepAChangeOfAnotherProcessToTheAuthorizationFiles(): void
+    {
+        $manager = $this->manager();
+
+        $role = $manager->getRole('administrator');
+
+        self::assertNotNull(
+            $role,
+            'The fixture role must exist.',
+        );
+
+        $manager->assign($role, '900');
+
+        Event::on(
+            IdentityRecord::class,
+            IdentityRecord::EVENT_AFTER_INSERT,
+            static function () use ($manager, $role): void {
+                // Another process, with its own copy of the files, revokes a role while the command runs.
+                $other = clone $manager;
+
+                $other->revoke($role, '900');
+            },
+        );
+
+        try {
+            $run = $this->createAdmin('admin', 'admin@example.test', 'administrator');
+        } finally {
+            Event::off(
+                IdentityRecord::class,
+                IdentityRecord::EVENT_AFTER_INSERT,
+            );
+        }
+
+        self::assertSame(
+            ExitCode::OK,
+            $run->code,
+            'The command must succeed.',
+        );
+
+        $manager->init();
+
+        self::assertSame(
+            [
+                [],
+                1,
+            ],
+            [
+                $manager->getAssignments('900'),
+                count($manager->getUserIdsByRole('administrator')),
+            ],
+            'The command must not write back the revoked assignment.',
         );
     }
 

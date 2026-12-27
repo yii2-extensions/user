@@ -64,13 +64,15 @@ final readonly class AccountStorage
         }
 
         // Warms the metadata before the first write in a deferred SQLite transaction.
-        if ($this->db->getTableSchema(AccountRecord::tableName())?->getColumn('last_login_at') === null) {
-            // A long-running worker reads the columns again after the migration runs.
+        if (!$this->isMigrated()) {
+            // A long-running worker may remember the columns from before the migration.
             $this->db->getSchema()->refresh();
 
-            throw new InvalidConfigException(
-                'Run the pending account migrations.',
-            );
+            if (!$this->isMigrated()) {
+                throw new InvalidConfigException(
+                    'Run the pending account migrations.',
+                );
+            }
         }
     }
 
@@ -239,5 +241,15 @@ final readonly class AccountStorage
             ->db
             ->createCommand($sql, $params)
             ->queryScalar() !== false;
+    }
+
+    /**
+     * Checks for the column that the latest account migration adds.
+     *
+     * @phpstan-impure
+     */
+    private function isMigrated(): bool
+    {
+        return $this->db->getTableSchema(AccountRecord::tableName())?->getColumn('last_login_at') !== null;
     }
 }

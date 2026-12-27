@@ -17,6 +17,7 @@ use yii2\extensions\user\tests\support\{RoleTestCase, StaffAccounts};
 
 use function array_chunk;
 use function array_column;
+use function array_diff;
 use function array_keys;
 use function array_values;
 use function count;
@@ -242,7 +243,8 @@ final class AccountSearchTest extends RoleTestCase
                 'last_login_at',
                 'factor_enabled_at',
             ],
-            array_keys($row),
+            // Yii 2.0 adds the row number of its Oracle pagination.
+            array_values(array_diff(array_keys($row), ['ROWNUMID'])),
             'No credential or secret may be selected.',
         );
         self::assertEquals(

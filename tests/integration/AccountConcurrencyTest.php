@@ -7,6 +7,7 @@ namespace yii2\extensions\user\tests\integration;
 use PHPUnit\Framework\Attributes\Group;
 use Yii;
 use yii\console\Application;
+use yii\helpers\FileHelper;
 use yii\rbac\DbManager;
 use yii2\extensions\user\confirmation\Confirmation;
 use yii2\extensions\user\factor\{AccountFactors, Authenticator};
@@ -193,6 +194,72 @@ final class AccountConcurrencyTest extends DatabaseTestCase
             RbacTables::remove($this->db);
 
             Yii::$app = null;
+        }
+    }
+
+    public function testKeepBothRevocationsInTheAuthorizationFiles(): void
+    {
+        $directory = sys_get_temp_dir() . '/user-race-' . bin2hex(random_bytes(12));
+
+        FileHelper::createDirectory($directory, 0o700);
+
+        $operators = [$this->member('first'), $this->member('second')];
+        $targets = [$this->member('third'), $this->member('fourth')];
+
+        try {
+            $auth = StaffRoles::files($directory);
+
+            StaffRoles::install($auth);
+
+            $administrator = $auth->getRole('administrator');
+            $support = $auth->getRole('support');
+
+            self::assertNotNull(
+                $administrator,
+                'The fixture role must exist.',
+            );
+            self::assertNotNull(
+                $support,
+                'The fixture role must exist.',
+            );
+
+            foreach ($operators as $operator) {
+                $auth->assign($administrator, $operator->getId());
+            }
+
+            foreach ($targets as $target) {
+                $auth->assign($support, $target->getId());
+            }
+
+            // Neither request touches an account of the other one.
+            $outcomes = ConcurrentProof::race(
+                $this->db,
+                [
+                    'operation' => 'file-role',
+                    'id' => $operators[0]->getId(),
+                    'other' => $targets[0]->getId(),
+                    'id2' => $operators[1]->getId(),
+                    'other2' => $targets[1]->getId(),
+                    'password' => self::PASSWORD,
+                    'directory' => $directory,
+                ],
+            );
+
+            self::assertSame(
+                [
+                    'accepted',
+                    'accepted',
+                ],
+                $outcomes,
+                'Both revocations are permitted.',
+            );
+            self::assertSame(
+                [],
+                StaffRoles::files($directory)->getUserIdsByRole('support'),
+                'Neither request may write back an assignment that the other one revoked.',
+            );
+        } finally {
+            FileHelper::removeDirectory($directory);
         }
     }
 

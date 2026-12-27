@@ -161,16 +161,16 @@ Set `enableAdministration` to `true` only after configuring Yii authorization.
 [`account/create-admin-role`](installation.md#create-the-first-account) creates the seven permissions of this section
 and a role that holds them; create them yourself for [your own role design](examples.md#grant-staff-permissions).
 
-| Routes under `account/`                  | Grants and conditions                                                                |
-| ---------------------------------------- | ------------------------------------------------------------------------------------ |
-| `admin`                                  | `accounts.view`                                                                      |
-| `admin-view`                             | `accounts.view`, also for the operator's own account                                 |
-| `admin-create`                           | `accounts.create`                                                                    |
-| `admin-block`                            | `accounts.administrator` and `accounts.block` for an unblocked target                |
-| `admin-unblock`                          | `accounts.unblock` for a blocked target                                              |
-| `admin-reset`                            | `accounts.reset` and a configured reset sender for a confirmed, unblocked target     |
-| `admin-roles`                            | `accounts.roles` and an `authManager` component                                      |
-| `admin-role-assign`, `admin-role-revoke` | `accounts.roles`, plus `accounts.administrator` for a role with any staff permission |
+| Routes under `account/`                  | Grants and conditions                                                                   |
+| ---------------------------------------- | --------------------------------------------------------------------------------------- |
+| `admin`                                  | `accounts.view`                                                                         |
+| `admin-view`                             | `accounts.view`, also for the operator's own account                                    |
+| `admin-create`                           | `accounts.create`                                                                       |
+| `admin-block`                            | `accounts.administrator` and `accounts.block` for an unblocked target                   |
+| `admin-unblock`                          | `accounts.unblock` for a blocked target                                                 |
+| `admin-reset`                            | `accounts.reset` and a configured reset sender for a confirmed, unblocked target        |
+| `admin-roles`                            | `accounts.roles` and an `authManager` component, for an account other than the operator |
+| `admin-role-assign`, `admin-role-revoke` | `accounts.roles`, plus `accounts.administrator` for a role with any staff permission    |
 
 Every route also requires `accounts.view`. Each change requires the operator's current password, and every change to an
 existing account requires a target other than the operator. The check of a target passes `['accountId' => (string) $id]`
@@ -216,7 +216,9 @@ that carries `accounts.administrator` fails when no other active account holds t
 change is recorded with the name of the role.
 
 `DbManager` on the application's `db` component commits the assignment and its audit entry together. `PhpManager` and
-managers with another connection store the assignment separately, before the audit entry commits.
+managers with another connection store the assignment separately, before the audit entry commits. `PhpManager` rewrites
+its whole assignment file, so the role changes of this package take turns; code of your own that assigns roles through
+`PhpManager` at the same time does not.
 
 ### Administrators
 
@@ -355,16 +357,16 @@ replacement view can use `GridView` with its filter row and the client script of
 
 #### `admin`
 
-| Variable                   | Type                 | Content                                                             |
-| -------------------------- | -------------------- | ------------------------------------------------------------------- |
-| `$dataProvider`            | `ActiveDataProvider` | Filtered page with sorting and pagination, ready for `GridView`     |
-| `$filterModel`             | `AccountSearch`      | Filters, their labels and errors; its form name is empty            |
-| `$entries`                 | list of arrays       | The same page with normalized values and the permitted actions      |
-| `$roles`                   | list of strings      | Roles to filter by, empty without an `authManager` component        |
-| `$previousUrl`, `$nextUrl` | string or `null`     | Neighboring pages with the current filters and order                |
-| `$createUrl`               | string or `null`     | Creation form                                                       |
-| `$securityUrl`             | string               | Security page of the operator                                       |
-| `$receipt`                 | string or `null`     | `admin-block`, `admin-unblock` or `admin-reset` once after a change |
+| Variable                   | Type                 | Content                                                                                                                               |
+| -------------------------- | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `$dataProvider`            | `ActiveDataProvider` | Filtered page with sorting and pagination, ready for `GridView`                                                                       |
+| `$filterModel`             | `AccountSearch`      | Filters, their labels and errors; its form name is empty                                                                              |
+| `$entries`                 | list of arrays       | The same page with normalized values and the permitted actions                                                                        |
+| `$roles`                   | list of strings      | Roles to filter by, empty without an `authManager` component                                                                          |
+| `$previousUrl`, `$nextUrl` | string or `null`     | Neighboring pages with the current filters and order                                                                                  |
+| `$createUrl`               | string or `null`     | Creation form                                                                                                                         |
+| `$securityUrl`             | string               | Security page of the operator                                                                                                         |
+| `$receipt`                 | string or `null`     | `admin-block`, `admin-unblock` or `admin-reset` once after a change, or `admin-create` when the operator may not open the new account |
 
 The rows of `$dataProvider` are arrays with `id`, `username`, `email`, `confirmed_at`, `blocked_at`, `registered_at`,
 `last_login_at` and `factor_enabled_at`. Some drivers return their numbers as text; `Administration::summary($row)`

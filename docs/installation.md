@@ -143,6 +143,9 @@ existing role gains only the staff permissions it does not hold, directly or thr
 change. When a role with that name already exists, every account that holds it gains staff access. Choose another name
 if that is not intended.
 
+Yii 2.0 cannot store an RBAC item without `data` on SQL Server. The command stores an empty text there; set
+`$item->data = ''` on the roles and permissions that you create yourself with that combination. Yii 22 needs neither.
+
 The third argument of `account/create-admin` is optional: an existing role of the application's `authManager`, created
 by `account/create-admin-role` or by [your own role design](examples.md#grant-staff-permissions). The command checks the
 role before it creates the account, so a missing role or `authManager` stores nothing. When the username or email is

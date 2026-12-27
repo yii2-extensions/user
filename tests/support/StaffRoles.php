@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace yii2\extensions\user\tests\support;
 
-use yii\rbac\ManagerInterface;
+use yii\db\Connection;
+use yii\di\Instance;
+use yii\rbac\{DbManager, ManagerInterface, PhpManager};
 use yii2\extensions\user\admin\StaffPermission;
 
 /**
@@ -35,6 +37,33 @@ final class StaffRoles
     ];
 
     /**
+     * Returns the data that an application gives to an item without data: Yii 2.0 cannot store a `null` on SQL Server.
+     */
+    public static function emptyData(ManagerInterface $auth): string|null
+    {
+        return $auth instanceof DbManager
+            && Instance::ensure($auth->db, Connection::class)->getDriverName() === 'sqlsrv'
+                ? ''
+                : null;
+    }
+
+    /**
+     * Opens the authorization files of a directory.
+     *
+     * @param string $directory Private directory of the test.
+     */
+    public static function files(string $directory): PhpManager
+    {
+        return new PhpManager(
+            [
+                'assignmentFile' => "{$directory}/assignments.php",
+                'itemFile' => "{$directory}/items.php",
+                'ruleFile' => "{$directory}/rules.php",
+            ],
+        );
+    }
+
+    /**
      * Adds the permissions and the roles.
      *
      * @param ManagerInterface $auth Empty authorization manager.
@@ -50,6 +79,8 @@ final class StaffRoles
 
         foreach ($names as $name) {
             $permissions[$name] = $auth->createPermission($name);
+            $permissions[$name]->description = "Permission {$name}";
+            $permissions[$name]->data = self::emptyData($auth);
 
             $auth->add($permissions[$name]);
         }
@@ -58,6 +89,7 @@ final class StaffRoles
             $role = $auth->createRole($name);
 
             $role->description = "Role {$name}";
+            $role->data = self::emptyData($auth);
 
             $auth->add($role);
 

@@ -7,8 +7,9 @@ namespace yii2\extensions\user\tests\support;
 use RuntimeException;
 use SensitiveParameter;
 use Throwable;
+use yii\base\Event;
 use yii\db\Connection;
-use yii\rbac\DbManager;
+use yii\rbac\{DbManager, PhpManager};
 use yii\web\{ForbiddenHttpException, User};
 use yii2\extensions\user\admin\{Administration, Operation, RoleChange};
 use yii2\extensions\user\confirmation\Confirmation;
@@ -16,6 +17,7 @@ use yii2\extensions\user\factor\{AccountFactors, Authenticator};
 use yii2\extensions\user\link\AccountLinks;
 use yii2\extensions\user\registration\Registration;
 use yii2\extensions\user\session\AccountIdentity;
+use yii2\extensions\user\storage\AccountEvent;
 
 use function count;
 use function in_array;
@@ -99,6 +101,11 @@ final class ConcurrentProof
                     $output,
                     $stdin,
                 ];
+                if (($input['operation'] ?? null) === 'file-role' && $i === 1 && isset($input['id2'], $input['other2'])) {
+                    $input['id'] = $input['id2'];
+                    $input['other'] = $input['other2'];
+                }
+
                 $options = [
                     'dsn' => $db->dsn,
                     'tablePrefix' => $db->tablePrefix,
@@ -199,6 +206,17 @@ final class ConcurrentProof
             $owner = is_int($id) || is_string($id) ? AccountIdentity::load($db, $id) : null;
             $operation = $input['operation'] ?? null;
 
+            if ($operation === 'file-role') {
+                // Widens the gap between reading and writing the assignments file; both requests always reach it.
+                Event::on(
+                    AccountEvent::class,
+                    AccountEvent::EVENT_BEFORE_INSERT,
+                    static function (): void {
+                        usleep(500_000);
+                    },
+                );
+            }
+
             $clock = new FactorClock();
 
             $clock->timestamp += 30;
@@ -222,6 +240,7 @@ final class ConcurrentProof
                     self::key($input, 'other'),
                     self::text($input, 'password'),
                 ),
+                'file-role' => self::changeFileRole($db, self::account($owner), $input),
                 'confirmation' => (new Confirmation(
                     $db,
                     new Mailbox(),
@@ -289,6 +308,34 @@ final class ConcurrentProof
         $user->setIdentity($owner);
 
         return (new Administration($db, $user, null))->change(Operation::BLOCK, $target, $password);
+    }
+
+    /**
+     * Revokes the `support` role of an account in the files of {@see PhpManager}.
+     *
+     * @param Connection $db Worker connection to the isolated database.
+     * @param AccountIdentity $owner Administrator making the request.
+     * @param array<array-key, mixed> $input Decoded worker fixture with the target, password and directory.
+     */
+    private static function changeFileRole(
+        Connection $db,
+        AccountIdentity $owner,
+        #[SensitiveParameter]
+        array $input,
+    ): bool {
+        $auth = StaffRoles::files(self::text($input, 'directory'));
+        $user = new User(
+            [
+                'identityClass' => AccountIdentity::class,
+                'enableSession' => false,
+                'accessChecker' => $auth,
+            ],
+        );
+
+        $user->setIdentity($owner);
+
+        return (new Administration($db, $user, null, $auth))
+            ->changeRole(RoleChange::REVOKE, self::key($input, 'other'), 'support', self::text($input, 'password'));
     }
 
     /**

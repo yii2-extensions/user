@@ -58,7 +58,7 @@ final class AdminViewAction extends StaffAction
                 'dataProvider' => $history,
                 'events' => $events,
                 ...$this->neighbours($history),
-                'receipt' => $this->outcome(),
+                'receipt' => $this->outcome($id),
                 'rolesUrl' => $service->allowsRoles($id) ? $this->url('admin-roles', ['id' => $id]) : null,
             ],
         );

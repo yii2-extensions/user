@@ -8,7 +8,7 @@ use PHPUnit\Framework\Attributes\Group;
 use RuntimeException;
 use yii\base\InvalidConfigException;
 use yii2\extensions\user\migration\M261226000001AddAccountActivity;
-use yii2\extensions\user\registration\{AccountRecord, Registration, RegistrationCommand};
+use yii2\extensions\user\registration\{AccountRecord, Registration, RegistrationCommand, RegistrationRecord};
 use yii2\extensions\user\session\AccountIdentity;
 use yii2\extensions\user\storage\{AccountEvent, AccountStorage, Row};
 use yii2\extensions\user\tests\support\{DatabaseTestCase, StaffAccounts};
@@ -130,6 +130,12 @@ final class AccountActivityTest extends DatabaseTestCase
                 'The failure must name the remedy.',
             );
         }
+
+        // A page of the application reads an account, which caches the columns of the first release.
+        self::assertNotNull(
+            RegistrationRecord::withConnection($scoped, static fn() => AccountRecord::find()->one()),
+            'The records must stay readable before the migration.',
+        );
 
         // Another process migrates the database while this one keeps its connection.
         $other = clone $this->db;

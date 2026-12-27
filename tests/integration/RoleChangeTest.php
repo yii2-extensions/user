@@ -9,12 +9,13 @@ use PHPUnit\Framework\Attributes\{DataProviderExternal, Group, TestWith};
 use RuntimeException;
 use yii\base\{Event, ModelEvent};
 use yii\db\Connection;
+use yii\helpers\FileHelper;
 use yii\web\ForbiddenHttpException;
-use yii2\extensions\user\admin\{Administration, RoleChange, StaffPermission};
+use yii2\extensions\user\admin\{Administration, Operation, RoleChange, StaffPermission};
 use yii2\extensions\user\session\AccountIdentity;
-use yii2\extensions\user\storage\{AccountEvent, Attempt};
+use yii2\extensions\user\storage\{AccountEvent, Attempt, Row};
 use yii2\extensions\user\tests\provider\RoleChangeProvider;
-use yii2\extensions\user\tests\support\{RoleTestCase, StaffAccounts, TargetRule, ViewAccess};
+use yii2\extensions\user\tests\support\{RoleTestCase, StaffAccounts, StaffRoles, ViewAccess};
 
 use function array_keys;
 
@@ -204,7 +205,8 @@ final class RoleChangeTest extends RoleTestCase
 
         $this->expectException(ForbiddenHttpException::class);
 
-        $service->create('created', 'created@example.test', self::PASSWORD, self::PASSWORD);
+        // Denied before the password is checked or charged.
+        $service->create('created', 'created@example.test', self::PASSWORD, 'incorrect');
     }
 
     public function testKeepOneActiveHolderOfTheAdministratorPermission(): void
@@ -247,6 +249,8 @@ final class RoleChangeTest extends RoleTestCase
 
         // Another role that inherits the permission keeps an administrator.
         $owner = $this->auth->createRole('owner');
+
+        $owner->data = StaffRoles::emptyData($this->auth);
 
         $this->auth->add($owner);
         $this->auth->addChild($owner, $this->auth->getRole('administrator') ?? self::fail('The role must exist.'));
@@ -328,38 +332,44 @@ final class RoleChangeTest extends RoleTestCase
 
     public function testPassTheTargetAndTheRoleToAHostRule(): void
     {
-        $rule = new TargetRule();
-
-        $permission = $this->auth->getPermission(StaffPermission::ROLES->value);
-
-        self::assertNotNull(
-            $permission,
-            'The fixture permission must exist.',
-        );
-
-        TargetRule::$seen = [];
-
-        $this->auth->add($rule);
-
-        $permission->ruleName = $rule->name;
-
-        $this->auth->update($permission->name, $permission);
-
         $id = $this->member->getId();
+
+        $seen = [];
+
+        $this->user->accessChecker = new ViewAccess(
+            static function (array $params) use (&$seen): bool {
+                $seen[] = $params;
+
+                return true;
+            },
+        );
 
         $this->service()->allowsRoles($id);
         $this->service()->allowsRole($id, 'editor');
 
         self::assertSame(
             [
+                [],
                 ['accountId' => (string) $id],
-                [
-                    'accountId' => (string) $id,
-                    'role' => 'editor',
-                ],
+                [],
+                ['accountId' => (string) $id, 'role' => 'editor'],
             ],
-            TargetRule::$seen,
-            'The rule must receive the target and the role.',
+            $seen,
+            'The rule of the permission must receive the target and the role.',
+        );
+    }
+
+    public function testRefuseAnOperationWhenTheGrantIsRevokedBeforeTheLock(): void
+    {
+        $this->beforeLock($this->revokeOperator(...));
+
+        self::assertDenied(
+            fn(): mixed => $this->service()->change(Operation::BLOCK, $this->member->getId(), self::PASSWORD),
+            'A revoked operator must not suspend an account.',
+        );
+        self::assertNotNull(
+            AccountIdentity::load($this->db, $this->member->getId()),
+            'The target must stay active.',
         );
     }
 
@@ -375,6 +385,25 @@ final class RoleChangeTest extends RoleTestCase
             [[], []],
             [$this->auth->getAssignments($this->member->getId()), $this->events($this->member)],
             'A refused change must store nothing.',
+        );
+    }
+
+    public function testRefuseToCreateAnAccountWhenTheGrantIsRevokedBeforeTheLock(): void
+    {
+        $this->beforeLock($this->revokeOperator(...));
+
+        self::assertDenied(
+            fn(): mixed => $this->service()->create(
+                'created',
+                'created@example.test',
+                'first synthetic password',
+                self::PASSWORD,
+            ),
+            'A revoked operator must not create an account.',
+        );
+        self::assertFalse(
+            $this->rows('account')->where(['username' => 'created'])->exists($this->db),
+            'A refused creation must store nothing.',
         );
     }
 
@@ -465,18 +494,71 @@ final class RoleChangeTest extends RoleTestCase
         );
     }
 
+    public function testTakeTurnsOnlyForTheAuthorizationFiles(): void
+    {
+        $id = $this->member->getId();
+
+        $this->service()->changeRole(RoleChange::ASSIGN, $id, 'editor', self::PASSWORD);
+
+        $turns = $this
+            ->rows('account_attempt')
+            ->select(['attempts', 'expires_at'])
+            ->where(['bucket' => hash('sha256', 'yii-user:role-assignments')]);
+
+        self::assertFalse(
+            $turns->exists($this->db),
+            'Rows of the RBAC tables need no turn.',
+        );
+
+        $directory = sys_get_temp_dir() . '/user-turns-' . bin2hex(random_bytes(12));
+
+        FileHelper::createDirectory($directory, 0o700);
+
+        try {
+            $files = StaffRoles::files($directory);
+
+            StaffRoles::install($files);
+
+            $files->assign(
+                $files->getRole('administrator') ?? self::fail('The role must exist.'),
+                $this->operator->getId(),
+            );
+
+            $this->user->accessChecker = $files;
+
+            $service = new Administration($this->db, $this->user, null, $files);
+
+            $service->changeRole(RoleChange::ASSIGN, $id, 'editor', self::PASSWORD);
+            $service->changeRole(RoleChange::REVOKE, $id, 'editor', self::PASSWORD);
+        } finally {
+            FileHelper::removeDirectory($directory);
+        }
+
+        $row = $turns->one($this->db);
+
+        self::assertIsArray(
+            $row,
+            'The files need a shared turn.',
+        );
+        self::assertSame(
+            [
+                2,
+                99_999_999_999,
+            ],
+            [
+                Row::int($row, 'attempts'),
+                Row::int($row, 'expires_at'),
+            ],
+            'Every change must hold the turn, and no purge may remove it.',
+        );
+    }
+
     /**
      * Revokes the operator's own role after the first permission check, as a concurrent request would.
      */
     public function testThrowForbiddenHttpExceptionWhenTheGrantIsRevokedBeforeTheLock(): void
     {
-        $this->beforeLock(
-            fn(): int => $this
-                ->db
-                ->createCommand()
-                ->delete($this->auth->assignmentTable, ['user_id' => (string) $this->operator->getId()])
-                ->execute(),
-        );
+        $this->beforeLock($this->revokeOperator(...));
 
         try {
             $this->service()->changeRole(RoleChange::ASSIGN, $this->member->getId(), 'editor', self::PASSWORD);
@@ -585,6 +667,18 @@ final class RoleChangeTest extends RoleTestCase
                 $columns,
                 ['id' => $account->getId()],
             )
+            ->execute();
+    }
+
+    /**
+     * Revokes every role of the operator, as a committed change from another request would.
+     */
+    private function revokeOperator(): void
+    {
+        $this
+            ->db
+            ->createCommand()
+            ->delete($this->auth->assignmentTable, ['user_id' => (string) $this->operator->getId()])
             ->execute();
     }
 }

@@ -8,18 +8,20 @@ use SensitiveParameter;
 use Yii;
 use yii\data\{ActiveDataProvider, Sort};
 use yii\db\{ActiveQuery, Connection, Expression};
-use yii\rbac\{DbManager, ManagerInterface, PhpManager};
+use yii\rbac\{DbManager, ManagerInterface};
 use yii\web\{ForbiddenHttpException, User};
 use yii2\extensions\user\confirmation\ConfirmationRecord;
 use yii2\extensions\user\link\{AccountLinks, LinkSender};
 use yii2\extensions\user\profile\Profile;
 use yii2\extensions\user\registration\{AccountRecord, Credentials, IdentityRecord, Registration, RegistrationCommand};
 use yii2\extensions\user\session\{AccountIdentity, PasswordAuthentication};
-use yii2\extensions\user\storage\{AccountEvent, AccountStorage, Attempt, Row};
+use yii2\extensions\user\storage\{AccountEvent, AccountStorage, Attempt, RoleStore, Row};
 
 use function array_chunk;
-use function array_filter;
+use function array_column;
+use function array_intersect_key;
 use function implode;
+use function in_array;
 use function is_array;
 use function is_string;
 use function ksort;
@@ -152,24 +154,9 @@ final readonly class Administration
      */
     public function allowsRole(int|string $id, string $role): bool
     {
-        $id = (string) $id;
-
-        if ($this->auth === null || $this->auth->getRole($role) === null || !$this->reaches($id)) {
-            return false;
-        }
-
-        $permissions = $this->auth->getPermissionsByRole($role);
-
-        $staff = array_filter(
-            StaffPermission::cases(),
-            static fn(StaffPermission $case): bool => isset($permissions[$case->value]),
-        );
-
-        if ($staff !== [] && !$this->user->can(StaffPermission::ADMINISTRATOR->value, [], false)) {
-            return false;
-        }
-
-        return $this->user->can(StaffPermission::ROLES->value, ['accountId' => $id, 'role' => $role]);
+        return $this->auth !== null
+            && $this->auth->getRole($role) !== null
+            && $this->maySetRole((string) $id, $role, self::isStaffRole($this->auth, $role));
     }
 
     /**
@@ -184,6 +171,18 @@ final readonly class Administration
         return $this->auth !== null
             && $this->reaches($id)
             && $this->user->can(StaffPermission::ROLES->value, ['accountId' => $id]);
+    }
+
+    /**
+     * Checks whether the operator may open the details of an account. The host's rule receives `['accountId' => string]`.
+     *
+     * @param int|string $id Canonical account ID.
+     */
+    public function allowsView(int|string $id): bool
+    {
+        return self::canonical((string) $id)
+            && self::canView($this->user)
+            && $this->user->can(StaffPermission::VIEW->value, ['accountId' => (string) $id]);
     }
 
     /**
@@ -313,7 +312,11 @@ final readonly class Administration
     ): bool {
         $actor = $this->user->getIdentity();
 
-        if (!$actor instanceof AccountIdentity || !$this->allowsRole($id, $role)) {
+        $auth = $this->allowsRole($id, $role)
+            ? $this->auth
+            : null;
+
+        if (!$actor instanceof AccountIdentity || $auth === null) {
             throw new ForbiddenHttpException();
         }
 
@@ -321,30 +324,27 @@ final readonly class Administration
             return false;
         }
 
+        // Read before the transaction: with Yii 2.0, Oracle refuses a commit after a query that lists several items.
+        $staff = self::isStaffRole($auth, $role);
+        $administrators = self::administratorRoles($auth);
+
+        RoleStore::prepare($this->db, $auth);
+
         return (new AccountStorage($this->db))->transaction(
-            function () use ($actor, $change, $id, $role): bool {
-                $auth = $this->auth;
-
-                if ($auth === null || !$this->lockPair($actor, $id)) {
+            function () use ($actor, $administrators, $auth, $change, $id, $role, $staff): bool {
+                if (!RoleStore::lock($auth) || !$this->lockPair($actor, $id)) {
                     return false;
-                }
-
-                // Both managers keep the grants they read earlier in the request.
-                if ($auth instanceof PhpManager) {
-                    $auth->init();
-                } elseif ($auth instanceof DbManager) {
-                    $auth->invalidateCache();
                 }
 
                 $item = $auth->getRole($role);
 
-                if ($item === null || !$this->allowsRole($id, $role)) {
+                if ($item === null || !$this->maySetRole((string) $id, $role, $staff)) {
                     throw new ForbiddenHttpException();
                 }
 
                 if (
                     !$change->applies($auth->getAssignment($role, $id) !== null)
-                    || ($change === RoleChange::REVOKE && self::isLastAdministrator($auth, $id, $role))
+                    || ($change === RoleChange::REVOKE && self::isLastAdministrator($auth, $administrators, $id, $role))
                 ) {
                     return false;
                 }
@@ -400,7 +400,15 @@ final readonly class Administration
             return CreationFailure::DENIED;
         }
 
-        return (new Registration($this->db))->createConfirmed($username, $email, $initial, $actor)
+        $authorize = function (): void {
+            RoleStore::forget($this->auth);
+
+            if (!$this->allowsCreation()) {
+                throw new ForbiddenHttpException();
+            }
+        };
+
+        return (new Registration($this->db))->createConfirmed($username, $email, $initial, $actor, $authorize)
             ?? CreationFailure::TAKEN;
     }
 
@@ -560,12 +568,19 @@ final readonly class Administration
 
         $roles = [];
 
-        foreach ($this->auth->getRoles() as $role) {
+        foreach ($this->roleNames() as $name) {
+            // Read one by one: Yii 2.0 lists the roles of Oracle with the description of the last one.
+            $role = $this->auth->getRole($name);
+
+            if ($role === null) {
+                continue;
+            }
+
             $roles[] = [
-                'name' => $role->name,
-                'description' => $role->description,
-                'assigned' => isset($assignments[$role->name]),
-                'changeable' => $this->allowsRole($id, $role->name),
+                'name' => $name,
+                'description' => Row::text($role->description),
+                'assigned' => isset($assignments[$name]),
+                'changeable' => $this->allowsRole($id, $name),
             ];
         }
 
@@ -684,6 +699,26 @@ final readonly class Administration
     }
 
     /**
+     * Returns the names of the roles that carry the full administrator permission.
+     *
+     * @param ManagerInterface $auth Host's authorization manager.
+     *
+     * @return list<string> Role names.
+     */
+    private static function administratorRoles(ManagerInterface $auth): array
+    {
+        $names = [];
+
+        foreach ($auth->getRoles() as $role) {
+            if (isset($auth->getPermissionsByRole($role->name)[StaffPermission::ADMINISTRATOR->value])) {
+                $names[] = $role->name;
+            }
+        }
+
+        return $names;
+    }
+
+    /**
      * Returns the names of the roles assigned directly to an account.
      *
      * @param ManagerInterface $auth Host's authorization manager.
@@ -756,25 +791,28 @@ final readonly class Administration
      * Checks whether revoking a role would leave no active account with the full administrator permission.
      *
      * @param ManagerInterface $auth Host's authorization manager, already refreshed.
+     * @param list<string> $administrators Roles that carry the permission.
      * @param int|string $id Account that would lose the role.
      * @param string $role Role to revoke.
      */
-    private static function isLastAdministrator(ManagerInterface $auth, int|string $id, string $role): bool
-    {
-        $permission = StaffPermission::ADMINISTRATOR->value;
-
-        if (!isset($auth->getPermissionsByRole($role)[$permission])) {
+    private static function isLastAdministrator(
+        ManagerInterface $auth,
+        array $administrators,
+        int|string $id,
+        string $role,
+    ): bool {
+        if (!in_array($role, $administrators, true)) {
             return false;
         }
 
-        foreach ($auth->getRoles() as $item) {
-            if (!isset($auth->getPermissionsByRole($item->name)[$permission])) {
-                continue;
-            }
+        foreach ($administrators as $name) {
+            $others = [
+                'and',
+                AccountStatus::ACTIVE->condition(),
+                self::holders($auth, $name),
+            ];
 
-            $others = ['and', AccountStatus::ACTIVE->condition(), self::holders($auth, $item->name)];
-
-            if ($item->name === $role) {
+            if ($name === $role) {
                 $others[] = ['<>', 'id', $id];
             }
 
@@ -784,6 +822,22 @@ final readonly class Administration
         }
 
         return true;
+    }
+
+    /**
+     * Checks whether a role carries any staff permission.
+     *
+     * @param ManagerInterface $auth Host's authorization manager.
+     * @param string $role Name of an existing role.
+     */
+    private static function isStaffRole(ManagerInterface $auth, string $role): bool
+    {
+        $staff = array_intersect_key(
+            $auth->getPermissionsByRole($role),
+            array_column(StaffPermission::cases(), 'name', 'value'),
+        );
+
+        return $staff !== [];
     }
 
     /**
@@ -829,12 +883,29 @@ final readonly class Administration
             }
         }
 
+        // The caller checks the grants again, and both managers of Yii remember them.
+        RoleStore::forget($this->auth);
+
         return $actor->validateAuthKey(
             IdentityRecord::find()
                 ->select('auth_key')
                 ->where(['id' => $id])
                 ->scalar(),
         );
+    }
+
+    /**
+     * Checks the operator's grants for changing one role.
+     *
+     * @param string $id Submitted target account ID.
+     * @param string $role Name of an existing role.
+     * @param bool $staff Whether the role carries a staff permission.
+     */
+    private function maySetRole(string $id, string $role, bool $staff): bool
+    {
+        return $this->reaches($id)
+            && (!$staff || $this->user->can(StaffPermission::ADMINISTRATOR->value, [], false))
+            && $this->user->can(StaffPermission::ROLES->value, ['accountId' => $id, 'role' => $role]);
     }
 
     /**
@@ -880,7 +951,7 @@ final readonly class Administration
     }
 
     /**
-     * Requires the directory grant for one account. The host's rule receives `['accountId' => string]`.
+     * Requires {@see allowsView()} for one account.
      *
      * @param int|string $id Submitted account ID.
      *
@@ -888,11 +959,7 @@ final readonly class Administration
      */
     private function requireView(int|string $id): void
     {
-        if (
-            !self::canonical((string) $id)
-            || !self::canView($this->user)
-            || !$this->user->can(StaffPermission::VIEW->value, ['accountId' => (string) $id])
-        ) {
+        if (!$this->allowsView($id)) {
             throw new ForbiddenHttpException();
         }
     }

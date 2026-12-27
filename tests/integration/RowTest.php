@@ -110,6 +110,33 @@ final class RowTest extends TestCase
         Row::time(['at' => 'yesterday'], 'at');
     }
 
+    public function testReadOptionalTextFromAStream(): void
+    {
+        $stream = fopen('php://memory', 'r+');
+
+        self::assertNotFalse(
+            $stream,
+            'The fixture stream must open.',
+        );
+
+        fwrite($stream, 'Role editor');
+        rewind($stream);
+
+        self::assertSame(
+            [
+                'Role editor',
+                'Role editor',
+                '',
+            ],
+            [
+                Row::text($stream),
+                Row::text('Role editor'),
+                Row::text(null),
+            ],
+            'A stream must read like its text.',
+        );
+    }
+
     /**
      * Checks that only native integers and plain decimal text of at most eighteen digits are integers.
      *

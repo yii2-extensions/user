@@ -49,7 +49,7 @@ final class AdminRolesAction extends StaffAction
                 'id' => $id,
                 'username' => $account['username'],
                 'roles' => $roles,
-                'receipt' => $this->outcome(),
+                'receipt' => $this->outcome($id),
                 'adminUrl' => $this->url('admin'),
                 'accountUrl' => $this->url('admin-view', ['id' => $id]),
             ],

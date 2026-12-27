@@ -21,7 +21,7 @@ use yii2\extensions\user\session\action\{AdminCreateAction, AdminRolesAction, Ad
 use yii2\extensions\user\session\{AccountIdentity, PasswordAuthentication};
 use yii2\extensions\user\storage\Row;
 use yii2\extensions\user\tests\provider\AdministrationAccountProvider;
-use yii2\extensions\user\tests\support\{FactorClock, StaffWebTestCase};
+use yii2\extensions\user\tests\support\{FactorClock, KnownAccountRule, StaffAccounts, StaffWebTestCase};
 
 use function array_slice;
 use function time;
@@ -440,6 +440,34 @@ final class AdministrationAccountTest extends StaffWebTestCase
         $this->dispatch('admin-view', query: ['id' => $id, 'page' => '0']);
     }
 
+    public function testReceiveTheCreationInTheDirectoryWithoutAccessToTheNewAccount(): void
+    {
+        $rule = new KnownAccountRule();
+        $view = $this->auth->getPermission('accounts.view');
+
+        self::assertNotNull(
+            $view,
+            'The fixture permission must exist.',
+        );
+
+        $this->auth->add($rule);
+
+        $view->ruleName = $rule->name;
+
+        $this->auth->update('accounts.view', $view);
+
+        $this->expectLocation(
+            $this->dispatch('admin-create', self::NEW_ACCOUNT),
+            '/people/admin',
+        );
+
+        self::assertSame(
+            ['Account created. Its owner can sign in now.'],
+            self::texts($this->page('admin'), '//*[@role="status"]'),
+            'The operator must see the receipt on a page that the rule permits.',
+        );
+    }
+
     /**
      * @param array<string, mixed> $input Fields that replace the valid ones.
      */
@@ -501,6 +529,41 @@ final class AdministrationAccountTest extends StaffWebTestCase
             CreationFailure::TAKEN,
             $service->create('member', 'other@example.test', 'first synthetic password', self::PASSWORD),
             'A verified operator must learn the reason.',
+        );
+    }
+
+    public function testShowAReceiptOnlyForItsOwnAccount(): void
+    {
+        $id = (string) $this->member->getId();
+
+        $other = StaffAccounts::enroll($this->db, 'other', self::PASSWORD);
+
+        // The browser never follows the redirect, for example because its tab was closed.
+        $this->dispatch(
+            'admin-role-assign',
+            [
+                'id' => $id,
+                'role' => 'editor',
+                'password' => self::PASSWORD,
+            ],
+        );
+
+        self::assertTrue(
+            $this->app->getSession()->hasFlash("yii2-user.staff:people/admin-roles:{$id}"),
+            'The receipt must name the module, the page and the account.',
+        );
+        self::assertSame(
+            [],
+            self::texts(
+                $this->page('admin-roles', query: ['id' => (string) $other->getId()]),
+                '//*[@role="status"]',
+            ),
+            'The roles of another account must not claim a change.',
+        );
+        self::assertSame(
+            ['Role assigned.'],
+            self::texts($this->page('admin-roles', query: ['id' => $id]), '//*[@role="status"]'),
+            'The receipt must wait for its account.',
         );
     }
 

@@ -27,7 +27,7 @@ abstract class StaffAction extends FormAction
         $this
             ->application()
             ->getSession()
-            ->setFlash('yii2-user.staff:' . $this->route($route), $this->actionId());
+            ->setFlash($this->receiptKey($route, $params['id'] ?? ''), $this->actionId());
 
         return $this->redirectTo($route, $params);
     }
@@ -81,14 +81,16 @@ abstract class StaffAction extends FormAction
     /**
      * Reads the receipt of the last completed change once.
      *
+     * @param string $id Account that the page shows, or an empty string for the directory.
+     *
      * @return string|null Action ID of the change.
      */
-    final protected function outcome(): string|null
+    final protected function outcome(string $id = ''): string|null
     {
         $receipt = $this
             ->application()
             ->getSession()
-            ->getFlash('yii2-user.staff:' . $this->route(), null, true);
+            ->getFlash($this->receiptKey($this->actionId(), $id), null, true);
 
         return is_string($receipt) ? $receipt : null;
     }
@@ -123,5 +125,16 @@ abstract class StaffAction extends FormAction
         return is_string($value)
             ? $value
             : throw new NotFoundHttpException();
+    }
+
+    /**
+     * Names the receipt of one page, so the page of another account never shows it.
+     *
+     * @param string $route Local action ID of the page.
+     * @param int|string $id Account that the page shows, or an empty string for the directory.
+     */
+    private function receiptKey(string $route, int|string $id): string
+    {
+        return 'yii2-user.staff:' . $this->route($route) . ":{$id}";
     }
 }

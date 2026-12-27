@@ -35,6 +35,7 @@ use yii2\extensions\user\session\{AccountForm, AccountGrid};
  * @var string $title Localized heading.
  */
 $notice = match ($receipt) {
+    'admin-create' => Yii::t('app', 'Account created. Its owner can sign in now.'),
     'admin-block' => Yii::t('app', 'Account blocked. Its sessions and outstanding links have expired.'),
     'admin-unblock' => Yii::t('app', 'Account unblocked. Its usual verification steps still apply.'),
     'admin-reset' => Yii::t('app', 'Reset link issued for the registered address.'),
