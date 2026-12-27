@@ -7,7 +7,7 @@ namespace yii2\extensions\user\tests\integration;
 use PHPUnit\Framework\Attributes\Group;
 use yii\base\InvalidConfigException;
 use yii\db\ConstraintFinderInterface;
-use yii2\extensions\user\migration\M261214000001CreateAccounts;
+use yii2\extensions\user\migration\{M261214000001CreateAccounts, M261226000001AddAccountActivity};
 use yii2\extensions\user\storage\AccountStorage;
 use yii2\extensions\user\tests\support\DatabaseTestCase;
 
@@ -15,7 +15,8 @@ use function ksort;
 use function str_starts_with;
 
 /**
- * Integration tests for the tables, columns, indexes and relationships that {@see M261214000001CreateAccounts} creates.
+ * Integration tests for the tables, columns, indexes and relationships that {@see M261214000001CreateAccounts} creates
+ * and {@see M261226000001AddAccountActivity} completes.
  *
  * The cases read SQLite metadata on a private in-memory database whatever service the test DSN selects.
  */
@@ -27,60 +28,235 @@ final class AccountSchemaSqliteTest extends DatabaseTestCase
      */
     private const array COLUMNS = [
         'identity' => [
-            'id' => ['integer', false, null],
-            'auth_key' => ['varchar(32)', false, null],
+            'id' => [
+                'integer',
+                false,
+                null,
+            ],
+            'auth_key' => [
+                'varchar(32)',
+                false,
+                null,
+            ],
         ],
         'account' => [
-            'id' => ['bigint', false, null],
-            'username' => ['varchar(32)', false, null],
-            'email' => ['varchar(254)', false, null],
-            'password_hash' => ['varchar(255)', false, null],
-            'confirmed_at' => ['bigint', false, 0],
-            'blocked_at' => ['bigint', false, 0],
-            'revision' => ['bigint', false, 0],
-            'factor_secret' => ['varchar(512)', true, null],
-            'factor_step' => ['bigint', false, -1],
-            'factor_enabled_at' => ['bigint', false, 0],
+            'id' => [
+                'bigint',
+                false,
+                null,
+            ],
+            'username' => [
+                'varchar(32)',
+                false,
+                null,
+            ],
+            'email' => [
+                'varchar(254)',
+                false,
+                null,
+            ],
+            'password_hash' => [
+                'varchar(255)',
+                false,
+                null,
+            ],
+            'confirmed_at' => [
+                'bigint',
+                false,
+                0,
+            ],
+            'blocked_at' => [
+                'bigint',
+                false,
+                0,
+            ],
+            'revision' => [
+                'bigint',
+                false,
+                0,
+            ],
+            'factor_secret' => [
+                'varchar(512)',
+                true,
+                null,
+            ],
+            'factor_step' => [
+                'bigint',
+                false,
+                -1,
+            ],
+            'factor_enabled_at' => [
+                'bigint',
+                false,
+                0,
+            ],
+            'registered_at' => [
+                'bigint',
+                true,
+                null,
+            ],
+            'last_login_at' => [
+                'bigint',
+                true,
+                null,
+            ],
         ],
         'account_confirmation' => [
-            'account_id' => ['bigint', false, null],
-            'email' => ['varchar(254)', false, null],
-            'digest' => ['varchar(64)', false, null],
-            'issued_at' => ['bigint', false, null],
-            'expires_at' => ['bigint', false, null],
+            'account_id' => [
+                'bigint',
+                false,
+                null,
+            ],
+            'email' => [
+                'varchar(254)',
+                false,
+                null,
+            ],
+            'digest' => [
+                'varchar(64)',
+                false,
+                null,
+            ],
+            'issued_at' => [
+                'bigint',
+                false,
+                null,
+            ],
+            'expires_at' => [
+                'bigint',
+                false,
+                null,
+            ],
         ],
         'account_link' => [
-            'account_id' => ['bigint', false, null],
-            'purpose' => ['varchar(16)', false, null],
-            'email' => ['varchar(254)', false, null],
-            'digest' => ['varchar(64)', false, null],
-            'issued_at' => ['bigint', false, null],
-            'expires_at' => ['bigint', false, null],
+            'account_id' => [
+                'bigint',
+                false,
+                null,
+            ],
+            'purpose' => [
+                'varchar(16)',
+                false,
+                null,
+            ],
+            'email' => [
+                'varchar(254)',
+                false,
+                null,
+            ],
+            'digest' => [
+                'varchar(64)',
+                false,
+                null,
+            ],
+            'issued_at' => [
+                'bigint',
+                false,
+                null,
+            ],
+            'expires_at' => [
+                'bigint',
+                false,
+                null,
+            ],
         ],
         'profile' => [
-            'id' => ['bigint', false, null],
-            'first_name' => ['varchar(255)', true, null],
-            'last_name' => ['varchar(255)', true, null],
-            'public_email' => ['varchar(254)', true, null],
-            'location' => ['varchar(255)', true, null],
-            'bio' => ['varchar(1000)', true, null],
-            'timezone' => ['varchar(64)', true, null],
+            'id' => [
+                'bigint',
+                false,
+                null,
+            ],
+            'first_name' => [
+                'varchar(255)',
+                true,
+                null,
+            ],
+            'last_name' => [
+                'varchar(255)',
+                true,
+                null,
+            ],
+            'public_email' => [
+                'varchar(254)',
+                true,
+                null,
+            ],
+            'location' => [
+                'varchar(255)',
+                true,
+                null,
+            ],
+            'bio' => [
+                'varchar(1000)',
+                true,
+                null,
+            ],
+            'timezone' => [
+                'varchar(64)',
+                true,
+                null,
+            ],
         ],
         'account_code' => [
-            'digest' => ['varchar(64)', false, null],
-            'account_id' => ['bigint', false, null],
+            'digest' => [
+                'varchar(64)',
+                false,
+                null,
+            ],
+            'account_id' => [
+                'bigint',
+                false,
+                null,
+            ],
         ],
         'account_attempt' => [
-            'bucket' => ['varchar(64)', false, null],
-            'attempts' => ['integer', false, null],
-            'expires_at' => ['bigint', false, null],
+            'bucket' => [
+                'varchar(64)',
+                false,
+                null,
+            ],
+            'attempts' => [
+                'integer',
+                false,
+                null,
+            ],
+            'expires_at' => [
+                'bigint',
+                false,
+                null,
+            ],
         ],
         'account_event' => [
-            'id' => ['varchar(32)', false, null],
-            'account_id' => ['bigint', false, null],
-            'actor_id' => ['bigint', false, null],
-            'operation' => ['varchar(40)', false, null],
-            'occurred_at' => ['bigint', false, null],
+            'id' => [
+                'varchar(32)',
+                false,
+                null,
+            ],
+            'account_id' => [
+                'bigint',
+                false,
+                null,
+            ],
+            'actor_id' => [
+                'bigint',
+                false,
+                null,
+            ],
+            'operation' => [
+                'varchar(40)',
+                false,
+                null,
+            ],
+            'occurred_at' => [
+                'bigint',
+                false,
+                null,
+            ],
+            'subject' => [
+                'varchar(255)',
+                true,
+                null,
+            ],
         ],
     ];
 
@@ -90,24 +266,48 @@ final class AccountSchemaSqliteTest extends DatabaseTestCase
     private const array INDEXES = [
         'identity' => [],
         'account' => [
-            'uq_account_mail' => [['email'], true],
-            'uq_account_name' => [['username'], true],
+            'uq_account_mail' => [
+                ['email'],
+                true,
+            ],
+            'uq_account_name' => [
+                ['username'],
+                true,
+            ],
         ],
         'account_confirmation' => [
-            'uq_confirm_digest' => [['digest'], true],
+            'uq_confirm_digest' => [
+                ['digest'],
+                true,
+            ],
         ],
         'account_link' => [
-            'uq_link_digest' => [['digest'], true],
+            'uq_link_digest' => [
+                ['digest'],
+                true,
+            ],
         ],
         'profile' => [],
         'account_code' => [
-            'idx_code_owner' => [['account_id'], false],
+            'idx_code_owner' => [
+                ['account_id'],
+                false,
+            ],
         ],
         'account_attempt' => [
-            'idx_attempt_expiry' => [['expires_at'], false],
+            'idx_attempt_expiry' => [
+                ['expires_at'],
+                false,
+            ],
         ],
         'account_event' => [
-            'idx_event_owner' => [['account_id', 'occurred_at'], false],
+            'idx_event_owner' => [
+                [
+                    'account_id',
+                    'occurred_at',
+                ],
+                false,
+            ],
         ],
     ];
 
@@ -118,7 +318,10 @@ final class AccountSchemaSqliteTest extends DatabaseTestCase
         'identity' => ['id'],
         'account' => ['id'],
         'account_confirmation' => ['account_id'],
-        'account_link' => ['account_id', 'purpose'],
+        'account_link' => [
+            'account_id',
+            'purpose',
+        ],
         'profile' => ['id'],
         'account_code' => ['digest'],
         'account_attempt' => ['bucket'],
@@ -130,11 +333,31 @@ final class AccountSchemaSqliteTest extends DatabaseTestCase
         $storage = new AccountStorage($this->db);
 
         $owners = [
-            ['{{%account}}', 'id', '{{%identity}}'],
-            ['{{%account_confirmation}}', 'account_id', '{{%account}}'],
-            ['{{%account_link}}', 'account_id', '{{%account}}'],
-            ['{{%profile}}', 'id', '{{%account}}'],
-            ['{{%account_code}}', 'account_id', '{{%account}}'],
+            [
+                '{{%account}}',
+                'id',
+                '{{%identity}}',
+            ],
+            [
+                '{{%account_confirmation}}',
+                'account_id',
+                '{{%account}}',
+            ],
+            [
+                '{{%account_link}}',
+                'account_id',
+                '{{%account}}',
+            ],
+            [
+                '{{%profile}}',
+                'id',
+                '{{%account}}',
+            ],
+            [
+                '{{%account_code}}',
+                'account_id',
+                '{{%account}}',
+            ],
         ];
 
         foreach ($owners as [$table, $column, $parent]) {
@@ -224,11 +447,26 @@ final class AccountSchemaSqliteTest extends DatabaseTestCase
         $storage = new AccountStorage($this->db);
 
         $unique = [
-            ['{{%account}}', 'username'],
-            ['{{%account}}', 'email'],
-            ['{{%account_confirmation}}', 'digest'],
-            ['{{%account_link}}', 'digest'],
-            ['{{%account_code}}', 'digest'],
+            [
+                '{{%account}}',
+                'username',
+            ],
+            [
+                '{{%account}}',
+                'email',
+            ],
+            [
+                '{{%account_confirmation}}',
+                'digest',
+            ],
+            [
+                '{{%account_link}}',
+                'digest',
+            ],
+            [
+                '{{%account_code}}',
+                'digest',
+            ],
         ];
 
         foreach ($unique as [$table, $column]) {
@@ -261,6 +499,7 @@ final class AccountSchemaSqliteTest extends DatabaseTestCase
         $this->removeSchema();
 
         $migration = new M261214000001CreateAccounts(['db' => $this->db, 'compact' => true]);
+
         $name = $this->db->tablePrefix . 'account_event';
 
         self::assertNull(

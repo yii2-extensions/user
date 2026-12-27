@@ -39,6 +39,20 @@ enum Operation: string
     }
 
     /**
+     * Checks whether the requested transition is possible for an account status.
+     *
+     * @param AccountStatus $status Current status of the target.
+     */
+    public function fits(AccountStatus $status): bool
+    {
+        return match ($this) {
+            self::BLOCK => $status !== AccountStatus::BLOCKED,
+            self::UNBLOCK => $status === AccountStatus::BLOCKED,
+            self::RESET => $status === AccountStatus::ACTIVE,
+        };
+    }
+
+    /**
      * Returns the account action ID for this operation.
      *
      * @return 'admin-block'|'admin-reset'|'admin-unblock'

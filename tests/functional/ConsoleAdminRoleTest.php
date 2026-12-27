@@ -4,25 +4,21 @@ declare(strict_types=1);
 
 namespace yii2\extensions\user\tests\functional;
 
-use PHPUnit\Framework\Attributes\{DataProviderExternal, Group};
+use PHPUnit\Framework\Attributes\{DataProviderExternal, Group, TestWith};
 use Yii;
 use yii\console\{Application, ExitCode};
-use yii\db\Migration;
 use yii\helpers\FileHelper;
 use yii\rbac\{DbManager, Item, PhpManager};
 use yii2\extensions\user\console\AccountController;
 use yii2\extensions\user\tests\provider\ConsoleAdminRoleProvider;
-use yii2\extensions\user\tests\support\{ConsoleRun, DatabaseTestCase, TargetRule};
+use yii2\extensions\user\tests\support\{ConsoleRun, DatabaseTestCase, RbacTables, TargetRule};
 
 use function array_intersect_key;
 use function array_keys;
 use function array_map;
 use function array_values;
-use function basename;
 use function bin2hex;
-use function glob;
 use function implode;
-use function is_subclass_of;
 use function random_bytes;
 use function sys_get_temp_dir;
 
@@ -37,7 +33,9 @@ final class ConsoleAdminRoleTest extends DatabaseTestCase
     private const array PERMISSIONS = [
         'accounts.administrator' => 'Act as a full account administrator',
         'accounts.block' => 'Block accounts',
+        'accounts.create' => 'Create accounts',
         'accounts.reset' => 'Send password reset links to accounts',
+        'accounts.roles' => 'Assign and revoke the roles of accounts',
         'accounts.unblock' => 'Unblock accounts',
         'accounts.view' => 'View the account directory',
     ];
@@ -127,6 +125,65 @@ final class ConsoleAdminRoleTest extends DatabaseTestCase
             [],
             $after->getUserIdsByRole('administrator'),
             'No user may receive the role.',
+        );
+    }
+
+    /**
+     * @param class-string<DbManager|PhpManager> $class Authorization manager under test.
+     */
+    #[TestWith([PhpManager::class])]
+    #[TestWith([DbManager::class])]
+    public function testCompleteTheRoleOfAnInstallationFromTheFirstRelease(string $class): void
+    {
+        $manager = $this->manager($class);
+
+        $role = $manager->createRole('administrator');
+
+        $manager->add($role);
+
+        $released = [
+            'accounts.administrator',
+            'accounts.block',
+            'accounts.reset',
+            'accounts.unblock',
+            'accounts.view',
+        ];
+
+        foreach ($released as $name) {
+            $permission = $manager->createPermission($name);
+
+            $manager->add($permission);
+            $manager->addChild($role, $permission);
+        }
+
+        $manager->assign($role, '7');
+
+        self::assertSame(
+            "Created the permission 'accounts.create'.\n"
+            . "Added the permission 'accounts.create' to the role 'administrator'.\n"
+            . "Created the permission 'accounts.roles'.\n"
+            . "Added the permission 'accounts.roles' to the role 'administrator'.\n",
+            $this->createAdminRole()->output,
+            'Only the new permissions may be added.',
+        );
+
+        self::assertTrue(
+            $this->manager($class)->checkAccess('7', 'accounts.create'),
+            'An existing administrator must be able to create accounts.',
+        );
+        self::assertTrue(
+            $this->manager($class)->checkAccess('7', 'accounts.roles'),
+            'An existing administrator must be able to change roles.',
+        );
+        self::assertTrue(
+            $this->manager($class)->checkAccess('7', 'accounts.block'),
+            'An existing administrator must keep the earlier grants.',
+        );
+
+        self::assertSame(
+            "The role 'administrator' already holds every staff permission; nothing changed.\n",
+            $this->createAdminRole()->output,
+            'A second run must change nothing.',
         );
     }
 
@@ -335,34 +392,6 @@ final class ConsoleAdminRoleTest extends DatabaseTestCase
     }
 
     /**
-     * Creates the RBAC tables with the migrations that Yii ships.
-     */
-    private function installRbac(): void
-    {
-        $files = glob(Yii::getAlias('@yii/rbac/migrations') . '/*.php');
-
-        self::assertNotFalse(
-            $files,
-            'Yii must ship the RBAC migrations.',
-        );
-
-        foreach ($files as $file) {
-            require_once $file;
-
-            $class = basename($file, '.php');
-
-            if (!is_subclass_of($class, Migration::class)) {
-                self::fail("'{$class}' must be a migration.");
-            }
-
-            self::assertNotFalse(
-                (new $class(['compact' => true]))->up(),
-                'The RBAC tables must install.',
-            );
-        }
-    }
-
-    /**
      * Returns the role or permission with a name.
      */
     private static function item(DbManager|PhpManager $manager, string $name): Item
@@ -415,7 +444,7 @@ final class ConsoleAdminRoleTest extends DatabaseTestCase
         Yii::$app->set('authManager', $manager);
 
         if ($manager instanceof DbManager && $this->db->getTableSchema($manager->itemTable, true) === null) {
-            $this->installRbac();
+            RbacTables::install($this->db);
         }
 
         return $manager;

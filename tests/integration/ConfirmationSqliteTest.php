@@ -345,7 +345,7 @@ final class ConfirmationSqliteTest extends ConfirmationTestCase
             $this->db->quoteSql(
                 <<<SQL
                 ALTER TABLE {{%account}} RENAME TO {{%account_moved}};
-                CREATE TABLE {{%account}} ([[id]] INTEGER PRIMARY KEY, [[email]] VARCHAR(254) NOT NULL);
+                CREATE TABLE {{%account}} ([[id]] INTEGER PRIMARY KEY, [[email]] VARCHAR(254) NOT NULL, [[last_login_at]] BIGINT);
                 CREATE UNIQUE INDEX {{%uq_stand_in_mail}} ON {{%account}} ([[email]])
                 SQL,
             ),

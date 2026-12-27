@@ -8,12 +8,10 @@ use Yii;
 use yii\web\{NotFoundHttpException, Response};
 use yii2\extensions\user\admin\Operation;
 
-use function is_string;
-
 /**
  * Serves a single staff review form. The action fixes the operation independently of request fields.
  */
-abstract class AdminChangeAction extends FormAction
+abstract class AdminChangeAction extends StaffAction
 {
     /**
      * Checks current permissions and state before displaying the target or accepting a change.
@@ -28,18 +26,16 @@ abstract class AdminChangeAction extends FormAction
     {
         $service = $this->administration();
         $app = $this->application();
-        $request = $app->getRequest();
-        $id = $request->getIsPost() ? $request->post('id') : $request->get('id');
 
-        if (!is_string($id) || ($row = $service->entry($operation, $id)) === null) {
-            throw new NotFoundHttpException();
-        }
+        $request = $app->getRequest();
+
+        $id = $this->target();
+
+        $row = $service->entry($operation, $id) ?? throw new NotFoundHttpException();
 
         if ($request->getIsPost()) {
             if ($service->change($operation, $id, $request->post('password'))) {
-                $app->getSession()->setFlash('yii2-user.staff:' . $this->route('admin'), $this->actionId());
-
-                return $this->redirectTo('admin');
+                return $this->completed('admin');
             }
 
             $app->getResponse()->setStatusCode(422);
@@ -57,7 +53,6 @@ abstract class AdminChangeAction extends FormAction
                 'id' => $id,
                 'username' => $row['username'],
                 'operation' => $operation,
-                'title' => $title,
                 'actionUrl' => $this->url($this->actionId()),
                 'adminUrl' => $this->url('admin'),
                 'invalid' => $request->getIsPost(),

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace yii2\extensions\user\registration;
 
 use RuntimeException;
+use Yii;
 use yii\db\Expression;
 use yii2\extensions\user\session\AccountIdentity;
 
@@ -13,6 +14,21 @@ use yii2\extensions\user\session\AccountIdentity;
  */
 final class AccountRecord extends RegistrationRecord
 {
+    /**
+     * Returns the labels of the columns that the staff directory shows.
+     *
+     * @return array<string, string> Localized labels keyed by column name.
+     */
+    public function attributeLabels(): array
+    {
+        return [
+            'email' => Yii::t('app', 'Email address'),
+            'last_login_at' => Yii::t('app', 'Last sign-in'),
+            'registered_at' => Yii::t('app', 'Registered'),
+            'username' => Yii::t('app', 'Username'),
+        ];
+    }
+
     /**
      * An event veto is a storage failure. Only a database conflict can produce a duplicate receipt.
      *

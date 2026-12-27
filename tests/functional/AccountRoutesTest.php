@@ -133,8 +133,10 @@ final class AccountRoutesTest extends WebTestCase
             'The session must no longer hold the identity.',
         );
 
-        $this->expectException(UnauthorizedHttpException::class);
-        $this->dispatch('security');
+        $this->expectRoute(
+            $this->dispatch('security'),
+            'login',
+        );
     }
 
     public function testKeepSubmittedProfileFieldsAfterARejectedUpdate(): void
@@ -532,29 +534,12 @@ final class AccountRoutesTest extends WebTestCase
         $this->dispatch('recover', $request);
     }
 
-    public function testThrowUnauthorizedHttpExceptionForGuestAdministration(): void
-    {
-        $this->module->enableAdministration = true;
-
-        $this->expectException(UnauthorizedHttpException::class);
-        $this->expectExceptionMessage('Sign in first.');
-
-        $this->dispatch('admin');
-    }
-
     public function testThrowUnauthorizedHttpExceptionForGuestLogout(): void
     {
         $this->expectException(UnauthorizedHttpException::class);
         $this->expectExceptionMessage('Sign in first.');
 
         $this->dispatch('logout', []);
-    }
-
-    public function testThrowUnauthorizedHttpExceptionForGuestProfile(): void
-    {
-        $this->expectException(UnauthorizedHttpException::class);
-
-        $this->dispatch('profile');
     }
 
     public function testUpgradeAnArgon2iHashThenChangeProfileAndVerifyEmail(): void

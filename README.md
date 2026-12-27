@@ -153,7 +153,7 @@ What that configuration does, route by route:
 | `account/recover`  | Mails a 30-minute reset link. Choosing the new password signs every session out and keeps the authenticator enrolled.                                        |
 | `account/setup`    | Shows the QR code after the owner reenters the password, then prints eight recovery codes.                                                                   |
 | `account/email`    | Changes the sign-in address only after the new mailbox proves the link.                                                                                      |
-| `account/admin`    | Lists accounts for staff. Block, unblock and reset each need their own permission and the operator's current password.                                       |
+| `account/admin`    | Lists, filters and sorts accounts for staff, with details, history, roles and creation. Each change needs its own permission and the operator's password.    |
 
 Guards, `access` filters and `Yii::$app->user` keep working as in any Yii application: the module signs the identity in
 and the rest of the application reads it.

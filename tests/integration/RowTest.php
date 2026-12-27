@@ -83,6 +83,60 @@ final class RowTest extends TestCase
         );
     }
 
+    public function testReadATimeAndTreatNullAndZeroAsMissing(): void
+    {
+        self::assertSame(
+            [
+                1_700_000_000,
+                1_700_000_000,
+                null,
+                null,
+                null,
+                null,
+            ],
+            [
+                Row::time(['at' => 1_700_000_000], 'at'),
+                Row::time(['at' => '1700000000'], 'at'),
+                Row::time(['at' => 0], 'at'),
+                Row::time(['at' => '0'], 'at'),
+                Row::time(['at' => null], 'at'),
+                Row::time([], 'at'),
+            ],
+            'Only a positive time is known.',
+        );
+
+        $this->expectException(RuntimeException::class);
+
+        Row::time(['at' => 'yesterday'], 'at');
+    }
+
+    public function testReadOptionalTextFromAStream(): void
+    {
+        $stream = fopen('php://memory', 'r+');
+
+        self::assertNotFalse(
+            $stream,
+            'The fixture stream must open.',
+        );
+
+        fwrite($stream, 'Role editor');
+        rewind($stream);
+
+        self::assertSame(
+            [
+                'Role editor',
+                'Role editor',
+                '',
+            ],
+            [
+                Row::text($stream),
+                Row::text('Role editor'),
+                Row::text(null),
+            ],
+            'A stream must read like its text.',
+        );
+    }
+
     /**
      * Checks that only native integers and plain decimal text of at most eighteen digits are integers.
      *
@@ -92,7 +146,9 @@ final class RowTest extends TestCase
     public function testThrowRuntimeExceptionForAnUnusableInteger(array $row): void
     {
         $this->expectException(RuntimeException::class);
-        $this->expectExceptionMessage('The account storage returned an unexpected value.');
+        $this->expectExceptionMessage(
+            'The account storage returned an unexpected value.',
+        );
 
         Row::int($row, 'count');
     }
@@ -106,7 +162,9 @@ final class RowTest extends TestCase
     public function testThrowRuntimeExceptionForAnUnusableKey(array $row): void
     {
         $this->expectException(RuntimeException::class);
-        $this->expectExceptionMessage('The account storage returned an unexpected value.');
+        $this->expectExceptionMessage(
+            'The account storage returned an unexpected value.',
+        );
 
         Row::id($row, 'id');
     }
@@ -120,7 +178,9 @@ final class RowTest extends TestCase
     public function testThrowRuntimeExceptionForAnUnusableTextColumn(array $row): void
     {
         $this->expectException(RuntimeException::class);
-        $this->expectExceptionMessage('The account storage returned an unexpected value.');
+        $this->expectExceptionMessage(
+            'The account storage returned an unexpected value.',
+        );
 
         Row::string($row, 'email');
     }

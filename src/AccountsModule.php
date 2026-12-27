@@ -69,7 +69,8 @@ final class AccountsModule extends Module
     public LoginAdmission|null $loginAdmission = null;
     /**
      * PHP view file or Yii alias for the login form, or `null` to use the packaged form.
-     * The view receives `$actionUrl`, `$failure` and `$registrationUrl` (`null` when registration is disabled).
+     * The view receives `$title`, `$actionUrl`, `$failure`, and `$recoverUrl` and `$registrationUrl`, which are `null`
+     * when recovery or registration is disabled.
      */
     public string|null $loginView = null;
     /**
@@ -78,7 +79,8 @@ final class AccountsModule extends Module
     public LinkSender|null $passwordReset = null;
     /**
      * PHP view file or Yii alias for registration, or `null` to use the packaged form.
-     * The view receives `$actionUrl`, `$invalid`, `$receipt` and the local `$loginUrl` and optional `$resendUrl`.
+     * The view receives `$title`, `$actionUrl`, `$invalid`, `$receipt`, the local `$loginUrl` and the optional
+     * `$resendUrl`.
      */
     public string|null $registrationView = null;
     /**
@@ -86,7 +88,8 @@ final class AccountsModule extends Module
      */
     public string|null $resendView = null;
     /**
-     * Absolute Yii route for successful login. Set it in host configuration, not from request input.
+     * Absolute Yii route for a successful login that was not started by opening a protected page. Set it in host
+     * configuration, not from request input.
      */
     public string $signedInRoute = '/site/index';
     /**

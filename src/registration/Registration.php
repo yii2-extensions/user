@@ -4,13 +4,16 @@ declare(strict_types=1);
 
 namespace yii2\extensions\user\registration;
 
+use Closure;
 use RuntimeException;
 use SensitiveParameter;
 use Throwable;
 use yii\base\{InvalidArgumentException, InvalidConfigException};
 use yii\db\{Connection, Exception};
+use yii\web\ForbiddenHttpException;
 use yii2\extensions\user\confirmation\Confirmation;
-use yii2\extensions\user\storage\AccountStorage;
+use yii2\extensions\user\session\AccountIdentity;
+use yii2\extensions\user\storage\{AccountEvent, AccountStorage};
 
 use function in_array;
 use function is_string;
@@ -68,7 +71,12 @@ final readonly class Registration
      * @param string $username Lowercase account username.
      * @param string $email Contact email address.
      * @param string $password New account password.
+     * @param AccountIdentity|null $actor Staff member who creates the account and is named in the audit log, or `null`
+     * for the console.
+     * @param Closure(): void|null $authorize Check that runs under the lock of the staff member and throws when a grant is
+     * missing.
      *
+     * @throws ForbiddenHttpException if the check denies the creation.
      * @throws InvalidArgumentException if a value does not satisfy the {@see Credentials} rules.
      * @throws InvalidConfigException if the host cannot enforce the database or password requirements.
      * @throws RuntimeException if an account cannot be stored safely.
@@ -80,6 +88,8 @@ final readonly class Registration
         string $email,
         #[SensitiveParameter]
         string $password,
+        AccountIdentity|null $actor = null,
+        Closure|null $authorize = null,
     ): int|string|null {
         $email = Credentials::email($email);
 
@@ -89,7 +99,7 @@ final readonly class Registration
             );
         }
 
-        return $this->persist($username, $email, Credentials::hash($password), time());
+        return $this->persist($username, $email, Credentials::hash($password), time(), $actor, $authorize);
     }
 
     /**
@@ -120,7 +130,10 @@ final readonly class Registration
      * @param string $email Normalized contact address.
      * @param string $hash New password digest.
      * @param int $confirmedAt Confirmation time, or `0` for a pending account that receives a link.
+     * @param AccountIdentity|null $actor Staff member who must still be active, or `null` when nobody is audited.
+     * @param Closure(): void|null $authorize Check that runs under the lock of the staff member.
      *
+     * @throws ForbiddenHttpException if the check denies the creation.
      * @throws InvalidConfigException if the account cannot be tied to its identity.
      * @throws RuntimeException if the transaction cannot store the account safely.
      *
@@ -132,6 +145,8 @@ final readonly class Registration
         #[SensitiveParameter]
         string $hash,
         int $confirmedAt = 0,
+        AccountIdentity|null $actor = null,
+        Closure|null $authorize = null,
     ): int|string|null {
         try {
             $storage = new AccountStorage($this->db);
@@ -162,7 +177,19 @@ final readonly class Registration
                 $email,
                 $hash,
                 $confirmedAt,
+                $actor,
+                $authorize,
             ): array|false {
+                if ($actor !== null && !AccountRecord::lockActive($actor->getId(), $actor)) {
+                    throw new RuntimeException(
+                        'The staff account is no longer active.',
+                    );
+                }
+
+                if ($authorize !== null) {
+                    $authorize();
+                }
+
                 $id = IdentityRecord::createIdentity($storage->db);
 
                 try {
@@ -175,6 +202,7 @@ final readonly class Registration
                             'password_hash' => $hash,
                             'confirmed_at' => $confirmedAt,
                             'blocked_at' => 0,
+                            'registered_at' => time(),
                         ],
                     );
                 } catch (Exception $failure) {
@@ -187,6 +215,10 @@ final readonly class Registration
 
                 if (!$inserted) {
                     return false;
+                }
+
+                if ($actor !== null) {
+                    AccountEvent::record('admin-create', $id, $actor->getId());
                 }
 
                 return [
@@ -208,7 +240,7 @@ final readonly class Registration
                     'Unable to insert the account.',
                 );
             }
-        } catch (InvalidConfigException $error) {
+        } catch (ForbiddenHttpException|InvalidConfigException $error) {
             throw $error;
         } catch (Throwable) {
             // Driver messages and framework stack arguments can contain credentials.

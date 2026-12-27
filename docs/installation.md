@@ -73,8 +73,9 @@ return [
 ];
 ```
 
-Merge those entries with the host configuration, then run `php yii migrate-accounts/up`. The migration checks that all
-eight table names are available before creating any of them.
+Merge those entries with the host configuration, then run `php yii migrate-accounts/up`. The first migration checks that
+all eight table names are available before creating any of them. The second one adds the account dates and the subject
+of an audit event.
 
 | Table                  | Purpose                                                |
 | ---------------------- | ------------------------------------------------------ |
@@ -89,8 +90,24 @@ eight table names are available before creating any of them.
 
 The controller also creates its own migration history. Rerunning `up` is safe once that history records the migration. A
 failed DDL statement on engines that auto-commit schema changes can leave a partial installation. Inspect the prefix and
-restore the empty destination before retrying. Use `php yii migrate-accounts/down 1` only on an expendable schema. It
-**drops all eight tables and their data**. On a deployed system, restore a backup instead of reversing the migration.
+restore the empty destination before retrying. Use `php yii migrate-accounts/down` only on an expendable schema.
+Reversing the second migration drops its columns, and reversing the first one **drops all eight tables and their data**.
+On a deployed system, restore a backup instead of reversing a migration.
+
+## Upgrade from version 0.1
+
+1. Update the package and run `php yii migrate-accounts/up` in the same deployment. Until the new migration runs, every
+   account operation, including sign-in, stops with `Run the pending account migrations.`. Existing accounts keep an
+   unknown registration date and last sign-in: no value is invented for them.
+2. Run `php yii account/create-admin-role <role>` again. It adds `accounts.create` and `accounts.roles` to the role and
+   changes nothing else. Without it, the directory works and the new pages answer 403.
+3. Review who holds `accounts.view`: the directory now shows email addresses.
+4. A guest who opens a protected account page is now redirected to the sign-in form instead of receiving 401, and every
+   sign-in returns to the page that Yii's `user` component remembered before it falls back to `signedInRoute`.
+5. An application that matches every case of `StaffPermission` must handle `CREATE` and `ROLES`.
+
+A replaced `admin` view keeps working: the page still receives `$entries`, `$previousUrl` and `$nextUrl`, now ordered by
+username.
 
 ## Create the first account
 
@@ -125,6 +142,9 @@ adds what is missing, so a deployment script can repeat it: existing permissions
 existing role gains only the staff permissions it does not hold, directly or through another role, and assignments never
 change. When a role with that name already exists, every account that holds it gains staff access. Choose another name
 if that is not intended.
+
+Yii 2.0 cannot store an RBAC item without `data` on SQL Server. The command stores an empty text there; set
+`$item->data = ''` on the roles and permissions that you create yourself with that combination. Yii 22 needs neither.
 
 The third argument of `account/create-admin` is optional: an existing role of the application's `authManager`, created
 by `account/create-admin-role` or by [your own role design](examples.md#grant-staff-permissions). The command checks the

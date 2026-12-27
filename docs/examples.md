@@ -69,7 +69,7 @@ final class InvoiceController extends Controller
         return [
             'access' => [
                 'class' => AccessControl::class,
-                // Guests are redirected to account/login; signed-in accounts reach every action.
+                // Guests are redirected to account/login and return here; signed-in accounts reach every action.
                 'rules' => [['allow' => true, 'roles' => ['@']]],
             ],
         ];
@@ -106,7 +106,7 @@ php yii account/create-admin-role administrator
 
 The [installation guide](installation.md#create-the-first-account) describes how it treats existing items. For your own
 role design, create the items yourself instead. This console action defines two roles: support can look accounts up and
-send reset links, administrators can also block and unblock.
+send reset links, administrators can also create accounts, change roles, block and unblock.
 
 ```php
 use yii\console\Controller;
@@ -117,9 +117,10 @@ final class AccountRolesController extends Controller
     public function actionInstall(): int
     {
         $auth = \Yii::$app->getAuthManager();
+        $names = ['view', 'reset', 'create', 'roles', 'block', 'unblock', 'administrator'];
         $permissions = [];
 
-        foreach (['view', 'reset', 'block', 'unblock', 'administrator'] as $name) {
+        foreach ($names as $name) {
             $permissions[$name] = $auth->createPermission("accounts.{$name}");
             $auth->add($permissions[$name]);
         }
@@ -135,6 +136,10 @@ final class AccountRolesController extends Controller
         $auth->add($administrator);
         $auth->addChild($administrator, $support);
         $auth->addChild($administrator, $permissions['unblock']);
+        // Confirmed accounts with a first password chosen by the operator.
+        $auth->addChild($administrator, $permissions['create']);
+        // A role with any staff permission also needs 'accounts.administrator'.
+        $auth->addChild($administrator, $permissions['roles']);
         // Blocking needs both grants, and another active administrator as the actor.
         $auth->addChild($administrator, $permissions['block']);
         $auth->addChild($administrator, $permissions['administrator']);
@@ -145,7 +150,7 @@ final class AccountRolesController extends Controller
 ```
 
 Each change also asks for the operator's current password and refuses the operator's own account. The target check
-passes `['accountId' => '<id>']`, so a rule can exempt accounts:
+passes `['accountId' => '<id>']`, and `accounts.roles` also receives the `role`, so a rule can exempt accounts or roles:
 
 ```php
 use yii\rbac\Rule;
@@ -231,8 +236,8 @@ cannot contain a colon or a percent sign.
 
 To add only a link back to the application, set the module's `enableHomeLink` to `true`; it needs no layout file.
 
-Point a form at an application view. The variables differ per form: each packaged template under `src/session/views/`
-lists, at its top, exactly what the replacement of the same name receives.
+Point a page at an application view. The variables differ per page and are a stable contract, listed in the
+[configuration guide](configuration.md#view-variables).
 
 ```php
 return [
@@ -274,13 +279,13 @@ through the module's routes, which own the transaction and its checks.
 use yii\data\ActiveDataProvider;
 use yii2\extensions\user\registration\AccountRecord;
 
-// Confirmed accounts that are not blocked, newest first.
+// Confirmed accounts that are not blocked, latest confirmation first.
 $active = new ActiveDataProvider([
     'query' => AccountRecord::find()
         ->select(['id', 'username', 'email', 'confirmed_at'])
         ->where(['blocked_at' => 0])
         ->andWhere(['>', 'confirmed_at', 0])
-        ->orderBy(['id' => SORT_DESC]),
+        ->orderBy(['confirmed_at' => SORT_DESC, 'username' => SORT_ASC]),
     'pagination' => ['pageSize' => 50],
 ]);
 
@@ -302,6 +307,29 @@ final class Invoice extends ActiveRecord
         return $this->hasOne(AccountRecord::class, ['id' => 'account_id']);
     }
 }
+```
+
+The module's own directory query is available as a data provider. It checks `accounts.view` for the signed-in operator,
+applies the [filters and order](configuration.md#directory) of the request and never selects a credential:
+
+```php
+use yii2\extensions\user\admin\{AccountSearch, Administration};
+
+$filter = new AccountSearch();
+$filter->load(\Yii::$app->getRequest()->get());
+
+$administration = new Administration(
+    \Yii::$app->getDb(),
+    \Yii::$app->getUser(),
+    null,
+    \Yii::$app->getAuthManager(),
+);
+
+echo \yii\grid\GridView::widget([
+    'dataProvider' => $administration->search($filter),
+    'filterModel' => $filter,
+    'columns' => ['username', 'email:email', 'registered_at:datetime', 'last_login_at:datetime'],
+]);
 ```
 
 ## Clear expired counters

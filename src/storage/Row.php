@@ -7,8 +7,10 @@ namespace yii2\extensions\user\storage;
 use RuntimeException;
 
 use function is_int;
+use function is_resource;
 use function is_string;
 use function preg_match;
+use function stream_get_contents;
 
 /**
  * Reads typed values from an untyped database row and fails on a value the account schema cannot produce.
@@ -80,5 +82,38 @@ final class Row
         }
 
         return $value;
+    }
+
+    /**
+     * Reads optional text outside the account tables. Yii 2.0 returns a `CLOB` of Oracle as a stream.
+     *
+     * @param mixed $value Text, stream or `null`.
+     *
+     * @return string Text, empty for a missing value.
+     */
+    public static function text(mixed $value): string
+    {
+        if (is_resource($value)) {
+            $value = stream_get_contents($value);
+        }
+
+        return is_string($value) ? $value : '';
+    }
+
+    /**
+     * Reads a stored time.
+     *
+     * @param array<array-key, mixed> $row Row fetched as an array.
+     * @param string $column Selected column name.
+     *
+     * @throws RuntimeException if the column does not hold an integer or `null`.
+     *
+     * @return int|null Unix time, or `null` when the column holds `null` or `0`.
+     */
+    public static function time(array $row, string $column): int|null
+    {
+        return ($row[$column] ?? null) === null || self::int($row, $column) === 0
+            ? null
+            : self::int($row, $column);
     }
 }

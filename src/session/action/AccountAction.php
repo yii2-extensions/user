@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace yii2\extensions\user\session\action;
 
+use RuntimeException;
 use SensitiveParameter;
+use Throwable;
 use Yii;
 use yii\base\{Action, InvalidConfigException};
 use yii\web\{Application, ForbiddenHttpException, NotFoundHttpException, Response, TooManyRequestsHttpException, UnauthorizedHttpException};
@@ -12,13 +14,17 @@ use yii2\extensions\user\AccountsModule;
 use yii2\extensions\user\admin\Administration;
 use yii2\extensions\user\confirmation\Confirmation;
 use yii2\extensions\user\factor\FactorSession;
+use yii2\extensions\user\registration\AccountRecord;
 use yii2\extensions\user\session\{AccountController, AccountIdentity};
-use yii2\extensions\user\storage\Attempt;
+use yii2\extensions\user\storage\{AccountStorage, Attempt};
 
 use function in_array;
 use function preg_match;
+use function str_starts_with;
+use function strlen;
 use function strrpos;
 use function substr;
+use function time;
 
 /**
  * Applies shared host checks to the account actions hosted by {@see AccountController}.
@@ -35,6 +41,44 @@ abstract class AccountAction extends Action
      * @return Response|string Rendered page, or a response such as a redirect.
      */
     abstract public function run(): Response|string;
+
+    /**
+     * Runs the action, or sends a guest who opens a page of a signed-in account to the sign-in form.
+     *
+     * Only a `GET` request that accepts HTML is redirected; {@see returnUrl()} brings the visitor back to it. Any other
+     * request keeps the 401 answer.
+     *
+     * @param array<array-key, mixed> $params Parameters bound to the action.
+     *
+     * @throws UnauthorizedHttpException if the request needs an account and cannot be redirected.
+     *
+     * @return mixed Result of the action, or the redirect.
+     */
+    public function runWithParams($params): mixed
+    {
+        try {
+            return parent::runWithParams($params);
+        } catch (Throwable $failure) {
+            $app = $this->application();
+
+            $request = $app->getRequest();
+            $user = $app->getUser();
+
+            if (
+                !$failure instanceof UnauthorizedHttpException
+                || !$user->getIsGuest()
+                || !$request->getIsGet()
+                || $request->getIsAjax()
+                || !$user->checkRedirectAcceptable()
+            ) {
+                throw $failure;
+            }
+
+            $user->setReturnUrl($request->getUrl());
+
+            return $this->redirectTo('login');
+        }
+    }
 
     /**
      * Resolves the module that owns the account route through the hosting controller.
@@ -82,7 +126,12 @@ abstract class AccountAction extends Action
 
         $app = $this->application();
 
-        return new Administration($app->getDb(), $app->getUser(), $module->passwordReset);
+        return new Administration(
+            $app->getDb(),
+            $app->getUser(),
+            $module->passwordReset,
+            $app->getAuthManager(),
+        );
     }
 
     /**
@@ -224,8 +273,8 @@ abstract class AccountAction extends Action
         return $this->renderAccountPage(
             $module->views[$this->actionId()] ?? __DIR__ . '/../views/' . $this->actionId() . '.php',
             [
-                'title' => $title,
-                'actionUrl' => $this->url($this->actionId()), ...$values,
+                'actionUrl' => $this->url($this->actionId()),
+                ...$values,
             ],
             $title,
         );
@@ -235,17 +284,18 @@ abstract class AccountAction extends Action
      * Redirects to a mounted action after a successful POST.
      *
      * @param string $route Local action ID in the same module.
+     * @param array<string, int|string> $params Optional non-secret query parameters.
      */
-    final protected function redirectTo(string $route): Response
+    final protected function redirectTo(string $route, array $params = []): Response
     {
-        return $this->application()->getResponse()->redirect($this->url($route), 303, false);
+        return $this->application()->getResponse()->redirect($this->url($route, $params), 303, false);
     }
 
     /**
      * Renders the selected form inside the module's configured layout.
      *
      * @param string $file View file or configured Yii alias.
-     * @param array<string, mixed> $params View variables for this response.
+     * @param array<string, mixed> $params View variables for this response, besides `$title`.
      * @param string $title Localized page title.
      */
     final protected function renderAccountPage(string $file, #[SensitiveParameter] array $params, string $title): string
@@ -254,7 +304,14 @@ abstract class AccountAction extends Action
         $module = $this->accountsModule();
 
         $view = $app->getView();
-        $content = $view->renderFile(Yii::getAlias($file), $params, $this);
+        $content = $view->renderFile(
+            Yii::getAlias($file),
+            [
+                ...$params,
+                'title' => $title,
+            ],
+            $this,
+        );
 
         return $view->renderFile(
             Yii::getAlias($module->viewLayout ?? __DIR__ . '/../views/layout.php'),
@@ -279,6 +336,34 @@ abstract class AccountAction extends Action
                 'Sign out before using this account link.',
             );
         }
+    }
+
+    /**
+     * Takes the page that Yii's `user` component remembered for this visitor.
+     *
+     * The application can store any address there, so only one of this host is followed.
+     *
+     * @param string $default Trusted local URL for a visitor without a remembered page.
+     */
+    final protected function returnUrl(string $default): string
+    {
+        $app = $this->application();
+
+        $user = $app->getUser();
+        $url = $user->getReturnUrl($default);
+
+        $app->getSession()->remove($user->returnUrlParam);
+
+        $host = $app->getRequest()->getHostInfo() . '/';
+
+        if (str_starts_with($url, $host)) {
+            $url = '/' . substr($url, strlen($host));
+        }
+
+        // Browsers read `//` and `/\` as the start of another host, and drop control characters.
+        return preg_match('~\A/(?!/)[^\\\\\x00-\x20\x7F]*\z~', $url) === 1
+            ? $url
+            : $default;
     }
 
     /**
@@ -310,6 +395,30 @@ abstract class AccountAction extends Action
         }
 
         return $this->application()->getUrlManager()->createUrl([$module->signedInRoute]);
+    }
+
+    /**
+     * Establishes the session once every required proof has passed and stores the time of the sign-in.
+     *
+     * @param AccountIdentity $identity Account admitted by the host policy.
+     *
+     * @throws RuntimeException if the sign-in time cannot be stored.
+     *
+     * @return bool Whether the visitor is signed in. A login event handler can refuse the session.
+     */
+    final protected function signIn(AccountIdentity $identity): bool
+    {
+        $app = $this->application();
+
+        if (!$app->getUser()->login($identity)) {
+            return false;
+        }
+
+        (new AccountStorage($app->getDb()))->transaction(
+            static fn(): int => AccountRecord::updateAll(['last_login_at' => time()], ['id' => $identity->getId()]),
+        );
+
+        return true;
     }
 
     /**

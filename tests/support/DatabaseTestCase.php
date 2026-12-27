@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace yii2\extensions\user\tests\support;
 
+use Closure;
 use PHPUnit\Framework\TestCase;
-use yii\db\{Connection, Query};
-use yii2\extensions\user\migration\M261214000001CreateAccounts;
+use yii\db\{Connection, Migration, Query};
+use yii\web\ForbiddenHttpException;
+use yii2\extensions\user\migration\{M261214000001CreateAccounts, M261226000001AddAccountActivity};
 use yii2\extensions\user\registration\Registration;
 use yii2\extensions\user\session\AccountIdentity;
 
@@ -18,7 +20,10 @@ abstract class DatabaseTestCase extends TestCase
     protected const string PASSWORD = 'synthetic fixture password';
 
     protected Connection $db;
-    private M261214000001CreateAccounts $migration;
+    /**
+     * @var list<Migration> Applied migrations, the latest first.
+     */
+    private array $migrations = [];
 
     /**
      * Reads a test setting, treating an unset or empty variable as absent.
@@ -29,7 +34,34 @@ abstract class DatabaseTestCase extends TestCase
     {
         $value = getenv($name);
 
-        return is_string($value) && $value !== '' && $value !== '0' ? $value : null;
+        return is_string($value) && $value !== '' && $value !== '0'
+            ? $value
+            : null;
+    }
+
+    /**
+     * Checks that the host authorization refuses a request.
+     *
+     * @param Closure(): mixed $request Service call or dispatched route.
+     * @param string $message Failure message that names the missing grant.
+     */
+    final protected static function assertDenied(Closure $request, string $message): void
+    {
+        try {
+            $request();
+        } catch (ForbiddenHttpException $e) {
+            self::assertSame(
+                403,
+                $e->statusCode,
+                $message,
+            );
+
+            return;
+        }
+
+        self::fail(
+            $message,
+        );
     }
 
     /**
@@ -51,14 +83,24 @@ abstract class DatabaseTestCase extends TestCase
      */
     final protected function installSchema(): void
     {
-        $migration = new M261214000001CreateAccounts(['db' => $this->db, 'compact' => true]);
+        $classes = [
+            M261214000001CreateAccounts::class,
+            M261226000001AddAccountActivity::class,
+        ];
 
-        self::assertNotFalse(
-            $migration->up(),
-            'The new account schema must install on an unused prefix.',
-        );
+        foreach ($classes as $class) {
+            $migration = new $class(['db' => $this->db, 'compact' => true]);
 
-        $this->migration = $migration;
+            self::assertNotFalse(
+                $migration->up(),
+                'The new account schema must install on an unused prefix.',
+            );
+
+            $this->migrations = [
+                $migration,
+                ...$this->migrations,
+            ];
+        }
     }
 
     /**
@@ -108,12 +150,15 @@ abstract class DatabaseTestCase extends TestCase
             $this->db->getTransaction(),
             'The account operation must release its transaction.',
         );
-        self::assertNotFalse(
-            $this->migration->down(),
-            'The reverse migration must remove the installed tables.',
-        );
 
-        unset($this->migration);
+        foreach ($this->migrations as $migration) {
+            self::assertNotFalse(
+                $migration->down(),
+                'The reverse migration must remove what it installed.',
+            );
+        }
+
+        $this->migrations = [];
 
         self::assertNull(
             $this->db->getTableSchema('{{%identity}}', true),
@@ -181,7 +226,7 @@ abstract class DatabaseTestCase extends TestCase
     protected function tearDown(): void
     {
         try {
-            if (isset($this->migration)) {
+            if ($this->migrations !== []) {
                 $this->removeSchema();
             }
         } finally {

@@ -74,8 +74,8 @@ final class LoginAction extends AccountAction
                     return $this->redirectTo('challenge');
                 }
 
-                if ($enrolled === false && $decision === LoginDecision::COMPLETE && $user->login($identity)) {
-                    return $response->redirect($route, 303, false);
+                if ($enrolled === false && $decision === LoginDecision::COMPLETE && $this->signIn($identity)) {
+                    return $response->redirect($this->returnUrl($route), 303, false);
                 }
             }
 

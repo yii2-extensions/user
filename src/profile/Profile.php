@@ -37,18 +37,18 @@ final class Profile extends RegistrationRecord
     ];
 
     /**
-     * Reads only editable fields for the current owner.
+     * Reads only editable fields of an account. The caller authorizes the access.
      *
      * @param Connection $db Account database connection for the current application.
-     * @param AccountIdentity $owner Account whose editable profile fields are requested.
+     * @param int|string $id Account whose editable profile fields are requested.
      *
-     * @return array<string, string|null> Existing fields, or an empty array for a new profile.
+     * @return array<string, string|null> Existing fields, or an empty array for an account without a profile.
      */
-    public static function forOwner(Connection $db, AccountIdentity $owner): array
+    public static function forAccount(Connection $db, int|string $id): array
     {
         $row = self::find()
             ->select(array_keys(self::FIELDS))
-            ->where(['id' => $owner->getId()])
+            ->where(['id' => $id])
             ->asArray()
             ->one(RegistrationCommand::connectionFor($db));
 
@@ -64,6 +64,19 @@ final class Profile extends RegistrationRecord
         }
 
         return $fields;
+    }
+
+    /**
+     * Reads only editable fields for the current owner.
+     *
+     * @param Connection $db Account database connection for the current application.
+     * @param AccountIdentity $owner Account whose editable profile fields are requested.
+     *
+     * @return array<string, string|null> Existing fields, or an empty array for a new profile.
+     */
+    public static function forOwner(Connection $db, AccountIdentity $owner): array
+    {
+        return self::forAccount($db, $owner->getId());
     }
 
     /**

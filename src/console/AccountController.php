@@ -9,8 +9,12 @@ use RuntimeException;
 use Yii;
 use yii\base\InvalidConfigException;
 use yii\console\{Controller, ExitCode};
+use yii\db\Connection;
+use yii\di\Instance;
+use yii\rbac\{DbManager, ManagerInterface};
 use yii2\extensions\user\admin\StaffPermission;
 use yii2\extensions\user\registration\{AccountRecord, Credentials, Registration};
+use yii2\extensions\user\storage\{AccountStorage, RoleStore};
 
 use function array_filter;
 use function bin2hex;
@@ -183,8 +187,26 @@ final class AccountController extends Controller
         );
 
         // An assignment left by a deleted database may already name this ID.
-        if ($grant !== null && $auth->getAssignment($grant->name, $id) === null) {
-            $auth->assign($grant, $id);
+        if ($grant !== null) {
+            $db = Yii::$app->getDb();
+
+            RoleStore::prepare($db, $auth);
+
+            (new AccountStorage($db))->transaction(
+                static function () use ($auth, $grant, $id): bool {
+                    if (!RoleStore::lock($auth)) {
+                        return false;
+                    }
+
+                    RoleStore::forget($auth);
+
+                    if ($auth->getAssignment($grant->name, $id) === null) {
+                        $auth->assign($grant, $id);
+                    }
+
+                    return true;
+                },
+            );
         }
 
         return ExitCode::OK;
@@ -241,6 +263,7 @@ final class AccountController extends Controller
             $parent = $auth->createRole($role);
 
             $parent->description = 'Administer accounts';
+            $parent->data = self::emptyData($auth);
 
             $auth->add($parent);
 
@@ -268,6 +291,7 @@ final class AccountController extends Controller
             if ($permission === null) {
                 $permission = $auth->createPermission($case->value);
                 $permission->description = $case->description();
+                $permission->data = self::emptyData($auth);
 
                 $auth->add($permission);
 
@@ -409,6 +433,21 @@ final class AccountController extends Controller
         }
 
         return ExitCode::OK;
+    }
+
+    /**
+     * Returns the data of a new RBAC item that carries none.
+     *
+     * @param ManagerInterface $auth Authorization manager that stores the item.
+     *
+     * @return string|null `null`, or an empty text on SQL Server, where Yii 2.0 cannot store a `null`.
+     */
+    private static function emptyData(ManagerInterface $auth): string|null
+    {
+        return $auth instanceof DbManager
+            && Instance::ensure($auth->db, Connection::class)->getDriverName() === 'sqlsrv'
+                ? ''
+                : null;
     }
 
     /**
