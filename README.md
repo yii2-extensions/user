@@ -44,7 +44,7 @@
 Install the package with Composer:
 
 ```bash
-composer require yii2-extensions/user:^0.1
+composer require yii2-extensions/user:^0.2
 ```
 
 Applications on Yii 2.0 need a Bower asset source such as Asset Packagist. The

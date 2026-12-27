@@ -19,13 +19,13 @@ composer config repositories.asset-packagist composer https://asset-packagist.or
 Install the package from your application directory:
 
 ```bash
-composer require yii2-extensions/user:^0.1
+composer require yii2-extensions/user:^0.2
 ```
 
 To use Yii 22 while it is a development branch, allow that version in the application root:
 
 ```bash
-composer require yii2-extensions/user:^0.1 yiisoft/yii2:22.0.x-dev
+composer require yii2-extensions/user:^0.2 yiisoft/yii2:22.0.x-dev
 ```
 
 The application must allow the `yiisoft/yii2-composer` plugin.
