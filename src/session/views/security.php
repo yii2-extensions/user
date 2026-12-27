@@ -6,6 +6,7 @@ use yii\helpers\Html;
 use yii2\extensions\user\session\AccountForm;
 
 /**
+ * @var string $actionUrl URL of this page.
  * @var string|null $adminUrl Host-authorized directory.
  * @var string|null $codesUrl Recovery code replacement form.
  * @var string|null $disableUrl Factor removal form.

@@ -12,9 +12,10 @@ use yii\helpers\Html;
  * @var bool $failure Whether a previous submission could not complete login.
  * @var string|null $recoverUrl Optional URL to request a recovery email.
  * @var string|null $registrationUrl Optional URL for the enabled registration form.
+ * @var string $title Localized heading.
  */
 ?>
-<h1><?= Html::encode(Yii::t('app', 'Sign in')) ?></h1>
+<h1><?= Html::encode($title) ?></h1>
 <?php if ($failure): ?>
     <p class="ua-feedback" role="alert" tabindex="-1" autofocus>
         <?= Html::encode(Yii::t('app', 'Unable to sign in with those credentials.')) ?>

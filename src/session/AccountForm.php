@@ -10,6 +10,8 @@ use UIAwesome\Html\Phrasing\Label;
 use Yii;
 use yii\helpers\Html;
 
+use function gmdate;
+
 /**
  * Shared accessible controls for the module's server-rendered account forms.
  */
@@ -124,5 +126,22 @@ final class AccountForm
     public static function submit(string $label): string
     {
         return Button::tag()->type(ButtonType::SUBMIT)->class('ua-submit')->content($label)->render();
+    }
+
+    /**
+     * Renders a stored time in the application's time zone and locale.
+     *
+     * @param int|null $time Unix time, or `null` when it is unknown.
+     * @param string $missing Localized plain text for an unknown time.
+     */
+    public static function time(int|null $time, string $missing): string
+    {
+        return $time === null
+            ? Html::encode($missing)
+            : Html::tag(
+                'time',
+                Html::encode(Yii::$app->getFormatter()->asDatetime($time, 'short')),
+                ['datetime' => gmdate('Y-m-d\TH:i:s\Z', $time)],
+            );
     }
 }

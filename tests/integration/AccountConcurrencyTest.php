@@ -5,12 +5,15 @@ declare(strict_types=1);
 namespace yii2\extensions\user\tests\integration;
 
 use PHPUnit\Framework\Attributes\Group;
+use Yii;
+use yii\console\Application;
+use yii\rbac\DbManager;
 use yii2\extensions\user\confirmation\Confirmation;
 use yii2\extensions\user\factor\{AccountFactors, Authenticator};
 use yii2\extensions\user\link\AccountLinks;
 use yii2\extensions\user\registration\Registration;
 use yii2\extensions\user\session\AccountIdentity;
-use yii2\extensions\user\tests\support\{ConcurrentProof, DatabaseTestCase, FactorClock, Mailbox};
+use yii2\extensions\user\tests\support\{ConcurrentProof, DatabaseTestCase, FactorClock, Mailbox, RbacTables, StaffRoles};
 
 /**
  * Concurrency tests for single-use account proofs across two real connections with {@see ConcurrentProof}.
@@ -131,6 +134,66 @@ final class AccountConcurrencyTest extends DatabaseTestCase
             (int) $this->rows('account_event')->where(['operation' => 'admin-block'])->count('*', $this->db),
             'Only the committed change may appear in the audit trail.',
         );
+    }
+
+    public function testKeepAnAdministratorAfterSimultaneousRoleRevocations(): void
+    {
+        $one = $this->member('first');
+        $two = $this->member('second');
+
+        $auth = new DbManager(['db' => $this->db]);
+
+        new Application(
+            [
+                'id' => 'race',
+                'basePath' => __DIR__,
+                'components' => ['authManager' => $auth, 'db' => $this->db],
+            ],
+        );
+
+        RbacTables::install($this->db);
+
+        try {
+            StaffRoles::install($auth);
+
+            $administrator = $auth->getRole('administrator');
+
+            self::assertNotNull(
+                $administrator,
+                'The fixture role must exist.',
+            );
+
+            $auth->assign($administrator, $one->getId());
+            $auth->assign($administrator, $two->getId());
+
+            self::assertSame(
+                ['accepted', 'spent'],
+                ConcurrentProof::race(
+                    $this->db,
+                    [
+                        'operation' => 'demote',
+                        'id' => $one->getId(),
+                        'other' => $two->getId(),
+                        'password' => self::PASSWORD,
+                    ],
+                ),
+                'Only one of the two revocations may commit.',
+            );
+            self::assertCount(
+                1,
+                $auth->getUserIdsByRole('administrator'),
+                'One administrator must remain.',
+            );
+            self::assertSame(
+                1,
+                (int) $this->rows('account_event')->where(['operation' => 'admin-role-revoke'])->count('*', $this->db),
+                'Only the committed change may appear in the audit trail.',
+            );
+        } finally {
+            RbacTables::remove($this->db);
+
+            Yii::$app = null;
+        }
     }
 
     /**

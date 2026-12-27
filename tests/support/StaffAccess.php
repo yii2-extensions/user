@@ -6,6 +6,8 @@ namespace yii2\extensions\user\tests\support;
 
 use yii\rbac\CheckAccessInterface;
 
+use function in_array;
+
 /**
  * Supplies explicit, revocable Yii grants for one operator and the permitted target.
  */
@@ -36,7 +38,7 @@ final class StaffAccess implements CheckAccessInterface
         return (string) $userId === (string) $this->actor
             && in_array($permissionName, $this->grants, true)
             && (
-                in_array($permissionName, ['accounts.view', 'accounts.administrator'], true)
+                in_array($permissionName, ['accounts.view', 'accounts.administrator', 'accounts.create'], true)
                 || ($params['accountId'] ?? null) === (string) $this->target
             );
     }

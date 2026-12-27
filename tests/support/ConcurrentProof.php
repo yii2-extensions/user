@@ -8,8 +8,9 @@ use RuntimeException;
 use SensitiveParameter;
 use Throwable;
 use yii\db\Connection;
-use yii\web\User;
-use yii2\extensions\user\admin\{Administration, Operation};
+use yii\rbac\DbManager;
+use yii\web\{ForbiddenHttpException, User};
+use yii2\extensions\user\admin\{Administration, Operation, RoleChange};
 use yii2\extensions\user\confirmation\Confirmation;
 use yii2\extensions\user\factor\{AccountFactors, Authenticator};
 use yii2\extensions\user\link\AccountLinks;
@@ -17,6 +18,7 @@ use yii2\extensions\user\registration\Registration;
 use yii2\extensions\user\session\AccountIdentity;
 
 use function count;
+use function in_array;
 
 /**
  * Synchronizes two independent PHP processes immediately before a single-use operation.
@@ -102,7 +104,7 @@ final class ConcurrentProof
                     'tablePrefix' => $db->tablePrefix,
                 ];
 
-                if (($input['operation'] ?? null) === 'block' && $i === 1 && isset($input['id'], $input['other'])) {
+                if (in_array($input['operation'] ?? null, ['block', 'demote'], true) && $i === 1 && isset($input['id'], $input['other'])) {
                     [$input['id'], $input['other']] = [$input['other'], $input['id']];
                 }
 
@@ -214,6 +216,12 @@ final class ConcurrentProof
                     self::key($input, 'other'),
                     self::text($input, 'password'),
                 ),
+                'demote' => self::demote(
+                    $db,
+                    self::account($owner),
+                    self::key($input, 'other'),
+                    self::text($input, 'password'),
+                ),
                 'confirmation' => (new Confirmation(
                     $db,
                     new Mailbox(),
@@ -281,6 +289,41 @@ final class ConcurrentProof
         $user->setIdentity($owner);
 
         return (new Administration($db, $user, null))->change(Operation::BLOCK, $target, $password);
+    }
+
+    /**
+     * Simulates one administrator revoking the administrator role of another one.
+     *
+     * @param Connection $db Worker connection to the isolated database.
+     * @param AccountIdentity $owner Administrator making the request.
+     * @param int|string $target Account that would lose the role.
+     * @param string $password Synthetic password for operator reauthentication.
+     */
+    private static function demote(
+        Connection $db,
+        AccountIdentity $owner,
+        int|string $target,
+        #[SensitiveParameter]
+        string $password,
+    ): bool {
+        $auth = new DbManager(['db' => $db]);
+        $user = new User(
+            [
+                'identityClass' => AccountIdentity::class,
+                'enableSession' => false,
+                'accessChecker' => $auth,
+            ],
+        );
+
+        $user->setIdentity($owner);
+
+        try {
+            return (new Administration($db, $user, null, $auth))
+                ->changeRole(RoleChange::REVOKE, $target, 'administrator', $password);
+        } catch (ForbiddenHttpException) {
+            // The winner has revoked the role of this operator.
+            return false;
+        }
     }
 
     /**

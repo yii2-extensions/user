@@ -22,11 +22,16 @@ final class AccountEvent extends RegistrationRecord
      * @param string $operation Name chosen by the account service.
      * @param int|string $accountId ID of the affected account.
      * @param int|string|null $actorId Staff ID, or `null` for an action performed by the owner.
+     * @param string|null $subject Name of the role that changed, or `null` for other operations.
      *
      * @throws RuntimeException if the audit event cannot be persisted.
      */
-    public static function record(string $operation, int|string $accountId, int|string|null $actorId = null): void
-    {
+    public static function record(
+        string $operation,
+        int|string $accountId,
+        int|string|null $actorId = null,
+        string|null $subject = null,
+    ): void {
         if (!(new self())->insertOn(
             self::getDb(),
             [
@@ -35,6 +40,7 @@ final class AccountEvent extends RegistrationRecord
                 'account_id' => $accountId,
                 'actor_id' => $actorId ?? $accountId,
                 'occurred_at' => time(),
+                'subject' => $subject,
             ],
         )) {
             throw new RuntimeException('Unable to record the account event.');

@@ -6,7 +6,7 @@ namespace yii2\extensions\user\tests\integration;
 
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\TestCase;
-use yii2\extensions\user\admin\Operation;
+use yii2\extensions\user\admin\{AccountStatus, Operation};
 
 /**
  * Unit tests for {@see Operation} deciding which staff changes apply to an account status.
@@ -14,6 +14,33 @@ use yii2\extensions\user\admin\Operation;
 #[Group(YII_USER_TEST_DRIVER)]
 final class OperationTest extends TestCase
 {
+    public function testAgreeWithTheAccountStatus(): void
+    {
+        $rows = [
+            'active' => [
+                'confirmed_at' => 1,
+                'blocked_at' => 0,
+            ],
+            'blocked' => [
+                'confirmed_at' => 1,
+                'blocked_at' => 1,
+            ],
+            'pending' => [
+                'confirmed_at' => 0,
+                'blocked_at' => 0,
+            ],
+        ];
+
+        foreach ($rows as $status => $row) {
+            foreach (Operation::cases() as $operation) {
+                self::assertSame(
+                    $operation->applies($row),
+                    $operation->fits(AccountStatus::from($status)),
+                    "'{$operation->value}' must treat a status like its timestamps.",
+                );
+            }
+        }
+    }
     public function testAllowBlockOnlyForAccountsThatAreNotBlocked(): void
     {
         self::assertTrue(

@@ -341,12 +341,12 @@ final class AdministrationTest extends WebTestCase
         $first = $this->page('admin');
 
         self::assertStringContainsString(
-            '>extra18<',
+            '>extra20<',
             $first,
             'The first page must end with the twentieth account.',
         );
         self::assertStringNotContainsString(
-            '>extra19<',
+            '>extra21<',
             $first,
             'The lookahead entry must stay off the page.',
         );
@@ -356,7 +356,7 @@ final class AdministrationTest extends WebTestCase
             'A further page must be linked.',
         );
         self::assertStringNotContainsString(
-            '>Previous<',
+            '>Previous</a>',
             $first,
             'The first page has no predecessor.',
         );
@@ -364,24 +364,24 @@ final class AdministrationTest extends WebTestCase
         $second = $this->page('admin', query: ['page' => '2']);
 
         self::assertStringContainsString(
-            '>extra19<',
+            '>extra21<',
             $second,
             'The second page must start after the first.',
         );
         self::assertStringContainsString(
-            '>extra38<',
+            '>operator<',
             $second,
             'The second page must hold twenty accounts.',
         );
         self::assertStringNotContainsString(
-            '>extra18<',
+            '>extra20<',
             $second,
             'Pages must not overlap.',
         );
         self::assertStringNotContainsString(
-            '>extra39<',
+            '>extra01<',
             $second,
-            'The second page must stop at its limit.',
+            'The second page must not restart the list.',
         );
         self::assertStringContainsString(
             'href="/people/admin?page=1"',
@@ -389,7 +389,7 @@ final class AdministrationTest extends WebTestCase
             'The previous page must be linked.',
         );
         self::assertStringNotContainsString(
-            '>Next<',
+            '>Next</a>',
             $second,
             'A full last page has no successor.',
         );
@@ -455,10 +455,10 @@ final class AdministrationTest extends WebTestCase
             $directory,
             'The authorized action needs an accessible name.',
         );
-        self::assertStringNotContainsString(
-            '@example.test',
+        self::assertStringContainsString(
+            '>member@example.test<',
             $directory,
-            'The directory must omit mailboxes.',
+            'The directory grant includes the mailboxes.',
         );
         self::assertStringNotContainsString(
             'Block for operator',

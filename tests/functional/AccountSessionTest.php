@@ -7,7 +7,7 @@ namespace yii2\extensions\user\tests\functional;
 use PHPUnit\Framework\Attributes\{DataProviderExternal, Group, PreserveGlobalState, RunTestsInSeparateProcesses};
 use Yii;
 use yii\db\Connection;
-use yii\web\{UnauthorizedHttpException, User};
+use yii\web\User;
 use yii2\extensions\user\session\{AccountIdentity, PasswordAuthentication};
 use yii2\extensions\user\tests\provider\AccountSessionProvider;
 use yii2\extensions\user\tests\support\WebTestCase;
@@ -45,19 +45,10 @@ final class AccountSessionTest extends WebTestCase
 
         $this->nextRequest();
 
-        try {
-            $this->dispatch('security');
-
-            self::fail(
-                'A revoked session must not reach an owner page.',
-            );
-        } catch (UnauthorizedHttpException $exception) {
-            self::assertSame(
-                401,
-                $exception->statusCode,
-                'A revoked session must be asked to sign in.',
-            );
-        }
+        $this->expectRoute(
+            $this->dispatch('security'),
+            'login',
+        );
 
         $user = $this
             ->app

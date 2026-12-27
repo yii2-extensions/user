@@ -6,22 +6,20 @@ namespace yii2\extensions\user\session\action;
 
 use Override;
 use Yii;
-use yii\web\NotFoundHttpException;
-use yii2\extensions\user\admin\{Administration, Operation};
+use yii\web\{ForbiddenHttpException, NotFoundHttpException};
+use yii2\extensions\user\admin\{AccountSearch, Administration};
 
-use function array_pop;
-use function count;
-use function is_string;
-use function preg_match;
+use function is_array;
 
 /**
- * Lists a bounded page of accounts with only the actions the current operator may perform.
+ * Lists the accounts that match the filters, with only the actions the current operator may perform.
  */
-final class AdminAction extends AccountAction
+final class AdminAction extends StaffAction
 {
     /**
-     * Renders the staff directory, avoiding credential and email fields in the list.
+     * Renders the staff directory without credentials or authenticator data.
      *
+     * @throws ForbiddenHttpException if the host denies directory access.
      * @throws NotFoundHttpException if the supplied page number is invalid.
      */
     #[Override]
@@ -29,36 +27,26 @@ final class AdminAction extends AccountAction
     {
         $service = $this->administration();
         $app = $this->application();
-        $page = $app->getRequest()->get('page', '1');
 
-        if (!is_string($page) || preg_match('/\A[1-9][0-9]{0,5}\z/', $page) !== 1) {
-            throw new NotFoundHttpException();
-        }
+        $this->requirePageNumber();
 
-        $page = (int) $page;
-        $rows = $service->page($page);
-        $next = count($rows) > Administration::PAGE_SIZE;
+        $filter = new AccountSearch();
 
-        if ($next) {
-            array_pop($rows);
-        }
+        $filter->load($app->getRequest()->get());
+
+        $provider = $service->search($filter);
 
         $entries = [];
 
-        foreach ($rows as $row) {
-            $actions = [];
-
-            foreach (Operation::cases() as $operation) {
-                if ($operation->applies($row) && $service->allows($operation, $row['id'])) {
-                    $actions[$operation->route()] = $this->url($operation->route(), ['id' => $row['id']]);
-                }
-            }
+        foreach ($provider->getModels() as $row) {
+            $account = Administration::summary(is_array($row) ? $row : []);
 
             $entries[] = [
-                'username' => $row['username'],
-                'blocked' => $row['blocked_at'] > 0,
-                'pending' => (int) $row['confirmed_at'] === 0,
-                'actions' => $actions,
+                ...$account,
+                'blocked' => $account['blockedAt'] !== null,
+                'pending' => $account['confirmedAt'] === null,
+                'viewUrl' => $this->url('admin-view', ['id' => $account['id']]),
+                'actions' => $this->operations($service, $account),
             ];
         }
 
@@ -66,10 +54,13 @@ final class AdminAction extends AccountAction
             Yii::t('app', 'Manage accounts'),
             [
                 'entries' => $entries,
-                'previousUrl' => $page > 1 ? $this->url('admin', ['page' => $page - 1]) : null,
-                'nextUrl' => $next ? $this->url('admin', ['page' => $page + 1]) : null,
-                'receipt' => $app->getSession()->getFlash('yii2-user.staff:' . $this->route(), null, true),
+                ...$this->neighbours($provider),
+                'receipt' => $this->outcome(),
                 'securityUrl' => $this->url('security'),
+                'dataProvider' => $provider,
+                'filterModel' => $filter,
+                'roles' => $service->roleNames(),
+                'createUrl' => $service->allowsCreation() ? $this->url('admin-create') : null,
             ],
         );
     }

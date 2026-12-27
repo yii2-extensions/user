@@ -3,8 +3,8 @@
 [Install the schema](installation.md) and [mount the module](../README.md#usage) before enabling features. The examples
 use `account` as the module ID. Replace it in routes and configured mail URLs if you choose another ID. Each endpoint is
 an action of the module's `AccountController` and answers at `<module ID>/<action ID>`, for example `account/login`. The
-controller applies Yii's standard CSRF validation and allows only `POST` for `logout`, only `GET` for `admin` and
-`security`, and `GET` or `POST` elsewhere.
+controller applies Yii's standard CSRF validation and allows only `POST` for `logout`, only `GET` for `admin`,
+`admin-roles`, `admin-view` and `security`, and `GET` or `POST` elsewhere.
 
 ## Admission and sessions
 
@@ -27,6 +27,14 @@ Return `LoginDecision::DENY` to refuse access. Use `LoginDecision::REQUIRES_SECO
 enrolled. Establish enrollment before enforcing that policy. A user without an enrolled device cannot pass this
 decision. The policy is checked again on challenge submission. Set `signedInRoute` to a trusted absolute Yii route such
 as `/account/security`.
+
+A guest who opens a page of a signed-in account, including the staff pages, goes to the module's sign-in form and
+returns to that page once every required proof has passed. The page is remembered in the session through Yii's
+`User::setReturnUrl()`, so a page that the application protects with `AccessControl` is reached again in the same way.
+Without a remembered page the visitor lands on `signedInRoute`, and a sign-in with a recovery code always lands on
+`security` to replace the device. Only an address of the same host is followed. A submission, an AJAX request and a
+client that does not accept HTML get 401 instead of a redirect, and a signed-in visitor without the required grant
+gets 403.
 
 Use the standard Yii `user` component with `AccountIdentity::class`, sessions enabled and `enableAutoLogin` disabled.
 Keep standard CSRF tokens enabled on `request`. Use HTTPS, a private cookie validation key and secure, HTTP-only session
@@ -150,23 +158,73 @@ login, for affected accounts.
 ## Staff access
 
 Set `enableAdministration` to `true` only after configuring Yii authorization.
-[`account/create-admin-role`](installation.md#create-the-first-account) creates the five permissions of this section and
-a role that holds them; create them yourself for [your own role design](examples.md#grant-staff-permissions). The host
-grants `accounts.view` for the read-only `admin` directory, which displays up to 20 usernames and states per page. Each
-change also requires the operator's current password, a different target and the corresponding permission. The target
-grant receives `['accountId' => (string) $id]`.
+[`account/create-admin-role`](installation.md#create-the-first-account) creates the seven permissions of this section
+and a role that holds them; create them yourself for [your own role design](examples.md#grant-staff-permissions).
 
-| Action          | Additional grants and conditions                                                 |
-| --------------- | -------------------------------------------------------------------------------- |
-| `admin-block`   | `accounts.administrator` and `accounts.block` for an unblocked target            |
-| `admin-unblock` | `accounts.unblock` for a blocked target                                          |
-| `admin-reset`   | `accounts.reset` and a configured reset sender for a confirmed, unblocked target |
+| Routes under `account/`                  | Grants and conditions                                                                |
+| ---------------------------------------- | ------------------------------------------------------------------------------------ |
+| `admin`                                  | `accounts.view`                                                                      |
+| `admin-view`                             | `accounts.view`, also for the operator's own account                                 |
+| `admin-create`                           | `accounts.create`                                                                    |
+| `admin-block`                            | `accounts.administrator` and `accounts.block` for an unblocked target                |
+| `admin-unblock`                          | `accounts.unblock` for a blocked target                                              |
+| `admin-reset`                            | `accounts.reset` and a configured reset sender for a confirmed, unblocked target     |
+| `admin-roles`                            | `accounts.roles` and an `authManager` component                                      |
+| `admin-role-assign`, `admin-role-revoke` | `accounts.roles`, plus `accounts.administrator` for a role with any staff permission |
+
+Every route also requires `accounts.view`. Each change requires the operator's current password, and every change to an
+existing account requires a target other than the operator. The check of a target passes `['accountId' => (string) $id]`
+to the rule of its permission, and a role change adds `'role' => $name`. `accounts.view` is checked without parameters
+for the directory and once more with the target for `admin-view`.
+
+### Directory
+
+`admin` lists usernames, email addresses, states and dates: `accounts.view` includes the mailboxes. The query parameters
+are the contract of the search form and of every replacement view:
+
+| Parameter  | Value                                                                                                   |
+| ---------- | ------------------------------------------------------------------------------------------------------- |
+| `username` | Part of the username                                                                                    |
+| `email`    | Part of the email address                                                                               |
+| `status`   | `active`, `pending` or `blocked`                                                                        |
+| `role`     | A role assigned directly to the account; needs an `authManager` component                               |
+| `sort`     | `username` (default), `email`, `registered_at` or `last_login_at`, with a leading `-` for reverse order |
+| `page`     | One-based page number                                                                                   |
+| `per-page` | 1 to 100 accounts, 20 by default                                                                        |
+
+A filter that cannot apply, such as an unknown role, reports its error and lists no account. Accounts without a date
+come last in both directions.
+
+`admin-view` shows the state, dates, two-step verification, profile, roles and audit history of one account. The dates
+of registration and of the last completed sign-in exist from version 0.2.0 on: for earlier activity they stay unknown. A
+sign-in counts once every required proof has passed.
+
+### Create accounts
+
+`admin-create` stores a confirmed account, as the `account/create` command does: the operator vouches for the mailbox
+and chooses the first password, and no message is sent. Unlike the registration form, it reports a taken username or
+email address, but only to an operator whose password was correct.
+
+### Roles
+
+`admin-roles` lists the roles of the application's `authManager`, not its loose permissions. Without that component the
+role routes answer 403, and the pages show neither roles nor the role filter.
+
+`accounts.roles` alone lets a delegate assign every role without staff permissions, whatever the application attaches to
+it. Limit it with [a rule](examples.md#grant-staff-permissions) if some of those roles are sensitive. Revoking a role
+that carries `accounts.administrator` fails when no other active account holds that permission through a role. Every
+change is recorded with the name of the role.
+
+`DbManager` on the application's `db` component commits the assignment and its audit entry together. `PhpManager` and
+managers with another connection store the assignment separately, before the audit entry commits.
+
+### Administrators
 
 `accounts.administrator` is a permission that marks full administrators, not a role. Reserve it for active
 administrators who can maintain access. A block requires another active administrator as its actor. The module locks the
-pair in ID order and checks authorization again before committing. The host remains responsible for role assignment,
-removal and emergency access. Blocking or unblocking rotates the session key. Staff can request a reset to the stored
-mailbox without seeing or choosing a password.
+pair in ID order and checks authorization again before committing. The host remains responsible for emergency access.
+Blocking or unblocking rotates the session key. Staff can request a reset to the stored mailbox without seeing or
+choosing the password of an existing account.
 
 ## Operations and presentation
 
@@ -176,7 +234,7 @@ mailbox without seeing or choosing a password.
 - Each attempt removes expired counters in about one call in 100, set by `Attempt::$purgeOdds` (`0` disables it). Run
   `yii2\extensions\user\storage\Attempt::purge(Yii::$app->getDb())` during maintenance to clear the remaining ones.
   Define a retention policy for stale links, pending registrations and the event table. Restrict event access. Events
-  record an operation, account, actor and time.
+  record an operation, account, actor, time and, for a role change, the role.
 - The account tables map to ActiveRecord classes such as `yii2\extensions\user\registration\AccountRecord`. Outside an
   account operation they query through a connection that shares the PDO of the application's `db` component, so queries,
   relations and data providers work. Change accounts through the package services, which own the transaction and its
@@ -191,9 +249,163 @@ mailbox without seeing or choosing a password.
 - Set `enableHomeLink` to `true` to show a link to the application's home page, labeled with the application name, above
   every form of the packaged layout. A layout configured in `viewLayout` receives the URL in `$homeUrl`, which is `null`
   while the option is off.
-- For template changes use `loginView`, `registrationView`, `confirmationView`, `resendView` and `viewLayout`.
-  Additional forms use `views` keyed by action ID, with `recovery-codes` for the one-time list. Configure
+- For template changes use `loginView`, `registrationView`, `confirmationView`, `resendView` and `viewLayout`. The other
+  pages use `views`; [View variables](#view-variables) lists what each page receives. Configure
   `yii2\extensions\user\session\assets\AccountAsset` through `assetManager.bundles` to change the stylesheet. The views
   use Yii's `app` translation category. Retain CSRF fields, form labels and error focus in replacements.
+
+## View variables
+
+The variables of the pages are a stable contract: a minor version may add variables or array keys, and does not remove,
+rename or retype them. Keep the submitted field names and the CSRF token in a replacement.
+
+| Page                                          | Packaged template       | Module option      | Variables                                                                                                                                                                |
+| --------------------------------------------- | ----------------------- | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `login`                                       | `login.php`             | `loginView`        | `$title`, `$actionUrl`, `$failure`, `$recoverUrl`, `$registrationUrl`                                                                                                    |
+| `register`                                    | `register.php`          | `registrationView` | `$title`, `$actionUrl`, `$invalid`, `$loginUrl`, `$receipt`, `$resendUrl`                                                                                                |
+| `confirm`                                     | `confirm.php`           | `confirmationView` | `$title`, `$actionUrl`, `$confirmed`, `$invalid`, `$loginUrl`, `$resendUrl`, `$token`                                                                                    |
+| `resend`                                      | `resend.php`            | `resendView`       | `$title`, `$actionUrl`, `$loginUrl`, `$receipt`                                                                                                                          |
+| `challenge`                                   | `challenge.php`         | `views`            | `$title`, `$actionUrl`, `$invalid`, `$loginUrl`, `$recovery`, `$recoveryUrl`                                                                                             |
+| `recover`                                     | `recover.php`           | `views`            | `$title`, `$actionUrl`, `$loginUrl`, `$receipt`                                                                                                                          |
+| `reset`                                       | `reset.php`             | `views`            | `$title`, `$actionUrl`, `$invalid`, `$loginUrl`, `$receipt`, `$recoverUrl`, `$token`                                                                                     |
+| `security`                                    | `security.php`          | `views`            | `$title`, `$actionUrl`, `$adminUrl`, `$codesUrl`, `$disableUrl`, `$emailUrl`, `$enabled`, `$logoutUrl`, `$pending`, `$profileUrl`, `$remaining`, `$replace`, `$setupUrl` |
+| `setup`                                       | `setup.php`             | `views`            | `$title`, `$actionUrl`, `$invalid`, `$provisioning`, `$securityUrl`                                                                                                      |
+| `recovery-codes`                              | `recovery-codes.php`    | `views`            | `$title`, `$codes`, `$securityUrl`                                                                                                                                       |
+| `codes`                                       | `codes.php`             | `views`            | `$title`, `$actionUrl`, `$invalid`, `$securityUrl`                                                                                                                       |
+| `disable`                                     | `disable.php`           | `views`            | `$title`, `$actionUrl`, `$invalid`, `$securityUrl`                                                                                                                       |
+| `email`                                       | `email.php`             | `views`            | `$title`, `$actionUrl`, `$invalid`, `$receipt`, `$securityUrl`                                                                                                           |
+| `verify-email`                                | `verify-email.php`      | `views`            | `$title`, `$actionUrl`, `$emailUrl`, `$token`                                                                                                                            |
+| `profile`                                     | `profile.php`           | `views`            | `$title`, `$actionUrl`, `$fields`, `$invalid`, `$receipt`, `$securityUrl`                                                                                                |
+| `admin`                                       | `admin.php`             | `views`            | `$title`, `$actionUrl`, `$createUrl`, `$dataProvider`, `$entries`, `$filterModel`, `$nextUrl`, `$previousUrl`, `$receipt`, `$roles`, `$securityUrl`                      |
+| `admin-view`                                  | `admin-view.php`        | `views`            | `$title`, `$actionUrl`, `$account`, `$actions`, `$adminUrl`, `$dataProvider`, `$events`, `$nextUrl`, `$previousUrl`, `$receipt`, `$rolesUrl`                             |
+| `admin-create`                                | `admin-create.php`      | `views`            | `$title`, `$actionUrl`, `$adminUrl`, `$email`, `$failure`, `$username`                                                                                                   |
+| `admin-roles`                                 | `admin-roles.php`       | `views`            | `$title`, `$actionUrl`, `$accountUrl`, `$adminUrl`, `$id`, `$receipt`, `$roles`, `$username`                                                                             |
+| `admin-role-assign`, `admin-role-revoke`      | `admin-role-change.php` | `views`            | `$title`, `$actionUrl`, `$change`, `$id`, `$invalid`, `$role`, `$rolesUrl`, `$username`                                                                                  |
+| `admin-block`, `admin-unblock`, `admin-reset` | `admin-change.php`      | `views`            | `$title`, `$actionUrl`, `$adminUrl`, `$id`, `$invalid`, `$operation`, `$username`                                                                                        |
+
+`views` is keyed by the page. `recovery-codes` is not a route: `setup` and `codes` render that page once in answer to
+the accepted form, because the codes are never shown again. Give it no form and no reload link. A layout in `viewLayout`
+receives `$content`, `$title` and `$homeUrl`.
+
+`$title` is the localized heading, and `$actionUrl` the URL of the page's own route without parameters. Times are Unix
+times, and `null` means never or unknown. A URL is `null` when its feature is off or the visitor may not open it. A
+rejected submission answers 422.
+
+### Sign-in and registration
+
+| Variable           | Type             | Pages                                                            | Content                                                              |
+| ------------------ | ---------------- | ---------------------------------------------------------------- | -------------------------------------------------------------------- |
+| `$failure`         | bool             | `login`                                                          | Whether the submission could not sign in; the reason stays hidden    |
+| `$recoverUrl`      | string or `null` | `login`                                                          | Request for a reset link                                             |
+| `$recoverUrl`      | string           | `reset`                                                          | Request for another reset link                                       |
+| `$registrationUrl` | string or `null` | `login`                                                          | Registration form                                                    |
+| `$loginUrl`        | string           | `register`, `confirm`, `resend`, `challenge`, `recover`, `reset` | Sign-in form                                                         |
+| `$resendUrl`       | string or `null` | `register`                                                       | Request for another confirmation link                                |
+| `$resendUrl`       | string           | `confirm`                                                        | Request for another confirmation link                                |
+| `$confirmed`       | bool             | `confirm`                                                        | Whether the mailbox was just confirmed                               |
+| `$token`           | string or `null` | `confirm`, `reset`                                               | Well-formed token of the link, submitted in the hidden field `token` |
+| `$recovery`        | bool             | `challenge`                                                      | Whether the visitor enters a recovery code instead of a device code  |
+| `$recoveryUrl`     | string           | `challenge`                                                      | The same page for a recovery code                                    |
+| `$invalid`         | bool             | `register`, `confirm`, `challenge`, `reset`                      | Whether the link or the submission was rejected                      |
+| `$receipt`         | bool             | `register`, `resend`, `recover`, `reset`                         | Whether the request was just accepted                                |
+
+### Account of the visitor
+
+| Variable                                | Type             | Pages                                                             | Content                                                                                    |
+| --------------------------------------- | ---------------- | ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| `$securityUrl`                          | string           | `setup`, `recovery-codes`, `codes`, `disable`, `email`, `profile` | Security overview                                                                          |
+| `$invalid`                              | bool             | `setup`, `codes`, `disable`, `email`, `profile`                   | Whether the submission was rejected                                                        |
+| `$receipt`                              | bool             | `email`, `profile`                                                | Whether the submission was just accepted                                                   |
+| `$enabled`                              | bool             | `security`                                                        | Whether two-step verification is on                                                        |
+| `$pending`                              | bool             | `security`                                                        | Whether a setup is waiting for its first code                                              |
+| `$replace`                              | bool             | `security`                                                        | Whether a recovery sign-in allows a new device now                                         |
+| `$remaining`                            | int              | `security`                                                        | Number of unused recovery codes                                                            |
+| `$setupUrl`, `$codesUrl`, `$disableUrl` | string or `null` | `security`                                                        | Forms of two-step verification                                                             |
+| `$emailUrl`, `$profileUrl`              | string or `null` | `security`                                                        | Address change and profile                                                                 |
+| `$adminUrl`                             | string or `null` | `security`                                                        | Staff directory                                                                            |
+| `$logoutUrl`                            | string           | `security`                                                        | Sign-out, which accepts only a POST with the CSRF token                                    |
+| `$provisioning`                         | array or `null`  | `setup`                                                           | `secret`, the manual key, and `image`, a QR code as a data URI; `null` before the password |
+| `$codes`                                | list of strings  | `recovery-codes`                                                  | New recovery codes                                                                         |
+| `$token`                                | string or `null` | `verify-email`                                                    | Well-formed token of the link, submitted in the hidden field `token`                       |
+| `$emailUrl`                             | string           | `verify-email`                                                    | Request for another link                                                                   |
+| `$fields`                               | array            | `profile`                                                         | Text or `null` keyed by field name, with the values of a rejected submission               |
+
+### Submitted fields
+
+| Page                      | Fields                                                                                     |
+| ------------------------- | ------------------------------------------------------------------------------------------ |
+| `login`                   | `username`, `password`                                                                     |
+| `register`                | `username`, `email`, `password`                                                            |
+| `confirm`, `verify-email` | `token`                                                                                    |
+| `resend`, `recover`       | `email`                                                                                    |
+| `challenge`               | `mode` (`device` or `recovery`), `code`                                                    |
+| `reset`                   | `token`, `password`                                                                        |
+| `setup`                   | `operation` (`begin`, `verify` or `cancel`), with `password` to begin and `code` to verify |
+| `codes`, `disable`        | `password`, `code`                                                                         |
+| `email`                   | `email`, `password`                                                                        |
+| `profile`                 | `profile[first_name]` and the other keys of `$fields`                                      |
+
+### Administration
+
+`$actionUrl` of `admin-roles` and `admin-view` needs their `id` parameter in addition.
+
+The packaged pages render the providers with `GridView` and `LinkPager`, and the account with `DetailView`. Sorting and
+paging are plain links and the search is a separate GET form, so they register no script and need no jQuery. A
+replacement view can use `GridView` with its filter row and the client script of the application.
+
+#### `admin`
+
+| Variable                   | Type                 | Content                                                             |
+| -------------------------- | -------------------- | ------------------------------------------------------------------- |
+| `$dataProvider`            | `ActiveDataProvider` | Filtered page with sorting and pagination, ready for `GridView`     |
+| `$filterModel`             | `AccountSearch`      | Filters, their labels and errors; its form name is empty            |
+| `$entries`                 | list of arrays       | The same page with normalized values and the permitted actions      |
+| `$roles`                   | list of strings      | Roles to filter by, empty without an `authManager` component        |
+| `$previousUrl`, `$nextUrl` | string or `null`     | Neighboring pages with the current filters and order                |
+| `$createUrl`               | string or `null`     | Creation form                                                       |
+| `$securityUrl`             | string               | Security page of the operator                                       |
+| `$receipt`                 | string or `null`     | `admin-block`, `admin-unblock` or `admin-reset` once after a change |
+
+The rows of `$dataProvider` are arrays with `id`, `username`, `email`, `confirmed_at`, `blocked_at`, `registered_at`,
+`last_login_at` and `factor_enabled_at`. Some drivers return their numbers as text; `Administration::summary($row)`
+converts a row to the values below. Entry `$entries[$index]` describes row `$index`:
+
+| Key                                                       | Type             | Content                                                            |
+| --------------------------------------------------------- | ---------------- | ------------------------------------------------------------------ |
+| `id`                                                      | int or string    | Account ID as the driver returns it                                |
+| `username`, `email`                                       | string           | Identifiers, not encoded                                           |
+| `status`                                                  | string           | `active`, `pending` or `blocked`                                   |
+| `confirmedAt`, `blockedAt`, `registeredAt`, `lastLoginAt` | int or `null`    | Unix times                                                         |
+| `twoFactor`, `blocked`, `pending`                         | bool             | Flags                                                              |
+| `viewUrl`                                                 | string           | Details of the account                                             |
+| `actions`                                                 | array of strings | Review URLs keyed by `admin-block`, `admin-unblock`, `admin-reset` |
+
+#### `admin-view`
+
+| Variable                   | Type                 | Content                                                                                             |
+| -------------------------- | -------------------- | --------------------------------------------------------------------------------------------------- |
+| `$account`                 | array                | The keys of an entry from `id` to `twoFactor`, plus `profile` and `roles`                           |
+| `$actions`                 | array of strings     | Review URLs keyed as in `$entries`                                                                  |
+| `$rolesUrl`                | string or `null`     | Roles of the account                                                                                |
+| `$dataProvider`            | `ActiveDataProvider` | Audit events, newest first, 20 per page                                                             |
+| `$events`                  | list of arrays       | `operation`, `subject` (role or `null`), `actor` (username or `null` when deleted) and `occurredAt` |
+| `$previousUrl`, `$nextUrl` | string or `null`     | Newer and older events                                                                              |
+| `$adminUrl`                | string               | Directory                                                                                           |
+| `$receipt`                 | string or `null`     | `admin-create` once after the creation                                                              |
+
+`$account['profile']` maps the profile fields to text or `null` and is empty without a profile. `$account['roles']` is a
+list of names, or `null` without an `authManager` component.
+
+#### Administration forms
+
+| Page                                     | Variables besides `$title` and `$actionUrl`                                                                               | Submitted fields                                |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
+| `admin-block`, `-unblock`, `-reset`      | `$id`, `$username`, `$operation` (`Operation`), `$adminUrl`, `$invalid`                                                   | `id`, `password`                                |
+| `admin-create`                           | `$username`, `$email`, `$failure` (`denied`, `invalid`, `taken` or `null`), `$adminUrl`                                   | `username`, `email`, `new_password`, `password` |
+| `admin-roles`                            | `$id`, `$username`, `$roles`, `$accountUrl`, `$adminUrl`, `$receipt` (`admin-role-assign`, `admin-role-revoke` or `null`) | None                                            |
+| `admin-role-assign`, `admin-role-revoke` | `$id`, `$username`, `$role`, `$change` (`RoleChange`), `$rolesUrl`, `$invalid`                                            | `id`, `role`, `password`                        |
+
+`password` is always the current password of the operator. `$roles` on `admin-roles` is a list of arrays with `name`,
+`description`, `assigned` and `changeUrl`, which is `null` when the operator may not change the role.
 
 [Back to documentation](../README.md#documentation)

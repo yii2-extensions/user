@@ -11,9 +11,10 @@ use yii\helpers\Html;
  * @var string $actionUrl Local URL for submitting a confirmation email request.
  * @var string $loginUrl Local URL for the sign-in form.
  * @var bool $receipt Whether to display the neutral receipt after a submission.
+ * @var string $title Localized heading.
  */
 ?>
-<h1><?= Html::encode(Yii::t('app', 'Resend confirmation email')) ?></h1>
+<h1><?= Html::encode($title) ?></h1>
 <?php if ($receipt): ?>
     <p class="ua-receipt" role="status" tabindex="-1" autofocus>
         <?= Html::encode(Yii::t('app', 'If your account is awaiting confirmation, check your inbox for a confirmation link.')) ?>

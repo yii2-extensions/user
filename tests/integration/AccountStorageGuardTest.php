@@ -217,11 +217,23 @@ final class AccountStorageGuardTest extends DatabaseTestCase
         $host = new Connection(['dsn' => 'sqlite::memory:', 'schemaMap' => ['sqlite' => PlainSchema::class]]);
 
         try {
-            $host->createCommand('PRAGMA foreign_keys = ON')->execute();
-            $host->createCommand('CREATE TABLE account (id INTEGER PRIMARY KEY)')->execute();
+            $host->createCommand(
+                <<<SQL
+                PRAGMA foreign_keys = ON
+                SQL
+            )->execute();
             $host
                 ->createCommand(
-                    'CREATE TABLE profile (id INTEGER PRIMARY KEY REFERENCES account (id) ON DELETE CASCADE)',
+                    <<<SQL
+                    CREATE TABLE account (id INTEGER PRIMARY KEY, last_login_at BIGINT)
+                    SQL,
+                )
+                ->execute();
+            $host
+                ->createCommand(
+                    <<<SQL
+                    CREATE TABLE profile (id INTEGER PRIMARY KEY REFERENCES account (id) ON DELETE CASCADE)
+                    SQL,
                 )
                 ->execute();
 
@@ -237,6 +249,7 @@ final class AccountStorageGuardTest extends DatabaseTestCase
     public function testThrowInvalidConfigExceptionForAnUnsupportedMigrationDriver(): void
     {
         $host = self::unsupported();
+
         $migration = new M261214000001CreateAccounts(['db' => $host, 'compact' => true]);
 
         try {
@@ -267,7 +280,9 @@ final class AccountStorageGuardTest extends DatabaseTestCase
 
         try {
             $this->expectException(InvalidConfigException::class);
-            $this->expectExceptionMessage('Unsupported account storage driver.');
+            $this->expectExceptionMessage(
+                'Unsupported account storage driver.',
+            );
 
             new AccountStorage($host);
         } finally {
@@ -284,9 +299,7 @@ final class AccountStorageGuardTest extends DatabaseTestCase
     #[TestWith([true])]
     public function testThrowInvalidConfigExceptionForATransactionOutsideYii(bool $joining): void
     {
-        $writer = $this
-            ->db
-            ->getMasterPdo();
+        $writer = $this->db->getMasterPdo();
 
         $writer->beginTransaction();
 
@@ -310,7 +323,9 @@ final class AccountStorageGuardTest extends DatabaseTestCase
     public function testThrowInvalidConfigExceptionWhenJoiningWithoutAHostTransaction(): void
     {
         $this->expectException(InvalidConfigException::class);
-        $this->expectExceptionMessage('Configure exception mode and let the account service own its transaction.');
+        $this->expectExceptionMessage(
+            'Configure exception mode and let the account service own its transaction.',
+        );
 
         new AccountStorage($this->db, true);
     }
@@ -318,6 +333,7 @@ final class AccountStorageGuardTest extends DatabaseTestCase
     public function testThrowInvalidConfigExceptionWhenSqliteForeignKeysAreOffDuringMigration(): void
     {
         $host = self::unenforced();
+
         $migration = new M261214000001CreateAccounts(['db' => $host, 'compact' => true]);
 
         try {
@@ -348,7 +364,9 @@ final class AccountStorageGuardTest extends DatabaseTestCase
 
         try {
             $this->expectException(InvalidConfigException::class);
-            $this->expectExceptionMessage('Enable SQLite foreign keys on each account connection.');
+            $this->expectExceptionMessage(
+                'Enable SQLite foreign keys on each account connection.',
+            );
 
             new AccountStorage($host);
         } finally {
@@ -358,9 +376,7 @@ final class AccountStorageGuardTest extends DatabaseTestCase
 
     public function testThrowInvalidConfigExceptionWhenTheHostDisablesPdoExceptions(): void
     {
-        $writer = $this
-            ->db
-            ->getMasterPdo();
+        $writer = $this->db->getMasterPdo();
 
         $writer->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_SILENT);
 
@@ -384,11 +400,10 @@ final class AccountStorageGuardTest extends DatabaseTestCase
     public function testThrowInvalidConfigExceptionWhenTheHostOpensATransactionBeforeTheOperation(): void
     {
         $storage = new AccountStorage($this->db);
+
         $invoked = false;
 
-        $transaction = $this
-            ->db
-            ->beginTransaction();
+        $transaction = $this->db->beginTransaction();
 
         try {
             $storage->transaction(
@@ -462,7 +477,14 @@ final class AccountStorageGuardTest extends DatabaseTestCase
         $this
             ->db
             ->createCommand()
-            ->insert('{{%account_attempt}}', ['bucket' => $bucket, 'attempts' => 0, 'expires_at' => 0])
+            ->insert(
+                '{{%account_attempt}}',
+                [
+                    'bucket' => $bucket,
+                    'attempts' => 0,
+                    'expires_at' => 0,
+                ],
+            )
             ->execute();
 
         if ($failure !== null) {

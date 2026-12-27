@@ -13,9 +13,10 @@ use yii\helpers\Html;
  * @var string|null $loginUrl Optional URL for the sign-in form.
  * @var bool $receipt Whether to display the neutral receipt.
  * @var string|null $resendUrl Optional URL for requesting another confirmation email.
+ * @var string $title Localized heading.
  */
 ?>
-<h1><?= Html::encode(Yii::t('app', 'Create account')) ?></h1>
+<h1><?= Html::encode($title) ?></h1>
 <?php if ($receipt): ?>
     <p class="ua-receipt" role="status" tabindex="-1" autofocus>
         <?= Html::encode(Yii::t('app', 'Registration received. Sign-in is unavailable until the account is confirmed.')) ?>

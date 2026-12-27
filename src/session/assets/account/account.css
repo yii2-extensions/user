@@ -113,6 +113,7 @@
     font-weight: 600;
 }
 
+.ua-account .ua-field select,
 .ua-account .ua-field textarea,
 .ua-account .ua-field input {
     inline-size: 100%;
@@ -300,6 +301,102 @@
 .ua-account .ua-tools {
     justify-content: flex-start;
     column-gap: 1.5rem;
+}
+
+.ua-account .ua-filters {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+    align-items: end;
+    gap: 1rem;
+    margin-block-end: 1rem;
+}
+
+.ua-account .ua-wide {
+    overflow-x: auto;
+}
+
+.ua-account .ua-table {
+    inline-size: 100%;
+    border-collapse: collapse;
+    font-size: 0.9375rem;
+    overflow-wrap: normal;
+}
+
+.ua-account .ua-table th,
+.ua-account .ua-table td {
+    padding: 0.6rem 0.75rem;
+    border-block-end: 1px solid var(--ua-rule);
+    text-align: start;
+    vertical-align: baseline;
+}
+
+.ua-account .ua-table thead th {
+    white-space: nowrap;
+}
+
+.ua-account .ua-table .asc::after {
+    content: " \2191";
+}
+
+.ua-account .ua-table .desc::after {
+    content: " \2193";
+}
+
+.ua-account .ua-details {
+    margin-block-end: 1rem;
+}
+
+.ua-account .ua-details th {
+    inline-size: 14rem;
+    color: var(--ua-muted);
+    font-weight: 400;
+}
+
+.ua-account .ua-pager {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem 1.25rem;
+    margin: 0.5rem 0 0;
+    padding: 0;
+    list-style-type: none;
+}
+
+.ua-account .ua-pager a,
+.ua-account .ua-pager span {
+    display: flex;
+    align-items: center;
+    min-block-size: 2.75rem;
+}
+
+.ua-account .ua-pager .active a {
+    color: var(--ua-ink);
+    font-weight: 650;
+    text-decoration: none;
+}
+
+.ua-account .ua-pager .disabled {
+    color: var(--ua-muted);
+}
+
+/* A page with a table uses the full width and drops the illustration. */
+.ua-account .ua-folio:has(.ua-wide, .ua-filters) {
+    inline-size: min(100%, 78rem);
+    grid-template-columns: minmax(0, 1fr);
+}
+
+.ua-account .ua-folio:has(.ua-wide, .ua-filters) .ua-plate {
+    min-block-size: 0;
+    padding: 1.1rem 2rem;
+    border-radius: 0.94rem 0.94rem 0 0;
+}
+
+.ua-account .ua-folio:has(.ua-wide, .ua-filters) .ua-seal {
+    display: none;
+}
+
+.ua-account .ua-folio:has(.ua-wide, .ua-filters) .ua-owner {
+    padding: 0;
+    border: 0;
 }
 
 @media (prefers-color-scheme: dark) {

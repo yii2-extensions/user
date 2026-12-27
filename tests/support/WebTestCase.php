@@ -11,6 +11,7 @@ use yii2\extensions\user\AccountsModule;
 use yii2\extensions\user\session\{AccountIdentity, LoginAdmission, LoginDecision};
 
 use function defined;
+use function http_build_query;
 
 /**
  * Dispatches real Yii account routes against the migrated schema under a non-default module ID.
@@ -68,6 +69,7 @@ abstract class WebTestCase extends DatabaseTestCase implements LoginAdmission
         $_SERVER['REQUEST_METHOD'] = $body === null ? 'GET' : 'POST';
 
         $request->setQueryParams($query);
+        $request->setUrl("/people/{$route}" . ($query === [] ? '' : '?' . http_build_query($query)));
 
         if ($body !== null && $csrf) {
             $body[$request->csrfParam] = $request->getCsrfToken();

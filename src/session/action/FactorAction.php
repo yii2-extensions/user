@@ -64,7 +64,10 @@ abstract class FactorAction extends FormAction
 
         return $this->page(
             $disable ? Yii::t('app', 'Turn off two-step verification') : Yii::t('app', 'Replace recovery codes'),
-            ['invalid' => $request->getIsPost(), 'securityUrl' => $this->url('security')],
+            [
+                'invalid' => $request->getIsPost(),
+                'securityUrl' => $this->url('security'),
+            ],
         );
     }
 
@@ -90,7 +93,10 @@ abstract class FactorAction extends FormAction
 
         return $this->renderAccountPage(
             $this->accountsModule()->views['recovery-codes'] ?? __DIR__ . '/../views/recovery-codes.php',
-            ['codes' => $result['codes'], 'securityUrl' => $this->url('security'), 'title' => $title],
+            [
+                'codes' => $result['codes'],
+                'securityUrl' => $this->url('security'),
+            ],
             $title,
         );
     }

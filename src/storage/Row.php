@@ -81,4 +81,21 @@ final class Row
 
         return $value;
     }
+
+    /**
+     * Reads a stored time.
+     *
+     * @param array<array-key, mixed> $row Row fetched as an array.
+     * @param string $column Selected column name.
+     *
+     * @throws RuntimeException if the column does not hold an integer or `null`.
+     *
+     * @return int|null Unix time, or `null` when the column holds `null` or `0`.
+     */
+    public static function time(array $row, string $column): int|null
+    {
+        return ($row[$column] ?? null) === null || self::int($row, $column) === 0
+            ? null
+            : self::int($row, $column);
+    }
 }

@@ -52,14 +52,14 @@ final class ChallengeAction extends FormAction
             if ($proof !== false) {
                 $session->clear();
 
-                if ($app->getUser()->login($proof['identity'])) {
+                if ($this->signIn($proof['identity'])) {
                     if ($proof['recovery'] !== null) {
                         $session->recovered($proof['recovery']);
 
                         return $this->redirectTo('security');
                     }
 
-                    return $app->getResponse()->redirect($route, 303, false);
+                    return $app->getResponse()->redirect($this->returnUrl($route), 303, false);
                 }
             }
 

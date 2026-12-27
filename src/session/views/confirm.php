@@ -12,10 +12,11 @@ use yii\helpers\Html;
  * @var bool $invalid Whether the link or submission could not be accepted.
  * @var string $loginUrl Local URL for the sign-in form.
  * @var string $resendUrl Local URL for requesting another confirmation email.
+ * @var string $title Localized heading.
  * @var string|null $token Confirmation token from a well-formed link.
  */
 ?>
-<h1><?= Html::encode(Yii::t('app', 'Confirm your email address')) ?></h1>
+<h1><?= Html::encode($title) ?></h1>
 <?php if ($confirmed): ?>
     <p class="ua-receipt" role="status" tabindex="-1" autofocus>
         <?= Html::encode(Yii::t('app', 'Your email address is confirmed.')) ?>

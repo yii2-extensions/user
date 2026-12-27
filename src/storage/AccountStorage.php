@@ -26,7 +26,7 @@ final readonly class AccountStorage
     public Connection $db;
 
     /**
-     * Checks the driver, transaction boundary and SQLite foreign key enforcement before writing.
+     * Checks the driver, transaction boundary, SQLite foreign key enforcement and schema version before writing.
      *
      * @param Connection $host Yii connection that owns the transaction.
      * @param bool $joining Whether initial confirmation is joining a registration already in progress.
@@ -36,7 +36,9 @@ final readonly class AccountStorage
     public function __construct(private Connection $host, bool $joining = false)
     {
         if (!in_array($host->getDriverName(), ['mysql', 'pgsql', 'sqlite', 'sqlsrv', 'oci'], true)) {
-            throw new InvalidConfigException('Unsupported account storage driver.');
+            throw new InvalidConfigException(
+                'Unsupported account storage driver.',
+            );
         }
 
         $this->db = RegistrationCommand::connectionFor($host);
@@ -47,18 +49,29 @@ final readonly class AccountStorage
             || ($host->getTransaction() !== null) !== $joining
             || $writer->inTransaction() !== $joining
         ) {
-            throw new InvalidConfigException('Configure exception mode and let the account service own its transaction.');
+            throw new InvalidConfigException(
+                'Configure exception mode and let the account service own its transaction.',
+            );
         }
 
         if (
             $host->getDriverName() === 'sqlite'
             && (int) (new Query())->select('foreign_keys')->from('pragma_foreign_keys')->scalar($this->db) !== 1
         ) {
-            throw new InvalidConfigException('Enable SQLite foreign keys on each account connection.');
+            throw new InvalidConfigException(
+                'Enable SQLite foreign keys on each account connection.',
+            );
         }
 
-        // Warm metadata before the first write in a deferred SQLite transaction.
-        $this->db->getTableSchema(AccountRecord::tableName());
+        // Warms the metadata before the first write in a deferred SQLite transaction.
+        if ($this->db->getTableSchema(AccountRecord::tableName())?->getColumn('last_login_at') === null) {
+            // A long-running worker reads the columns again after the migration runs.
+            $this->db->getSchema()->refresh();
+
+            throw new InvalidConfigException(
+                'Run the pending account migrations.',
+            );
+        }
     }
 
     /**
@@ -131,7 +144,9 @@ final readonly class AccountStorage
             }
 
             if ($failure instanceof Exception || $failure instanceof PDOException) {
-                throw new RuntimeException('Unable to store the account change.');
+                throw new RuntimeException(
+                    'Unable to store the account change.',
+                );
             }
 
             throw $failure;
@@ -154,7 +169,12 @@ final readonly class AccountStorage
             return (new Query())
                 ->from(['idx' => 'pragma_index_list(:table)'])
                 ->innerJoin(['info' => 'pragma_index_info([[idx]].[[name]])'])
-                ->where(['idx.unique' => 1, 'idx.partial' => 0])
+                ->where(
+                    [
+                        'idx.unique' => 1,
+                        'idx.partial' => 0,
+                    ],
+                )
                 ->groupBy('idx.name')
                 ->having('COUNT(*) = 1 AND MAX([[info]].[[name]]) = :column', [':column' => $column])
                 ->addParams([':table' => $table])
