@@ -842,7 +842,7 @@ final readonly class Administration
      *
      * @param ActiveQuery<AccountEvent>|ActiveQuery<AccountRecord> $query Query with an allowlisted selection.
      * @param array<string, mixed> $pagination Additional pagination settings.
-     * @param Sort|false $sort Sort definition, or `false` to keep the order of the query.
+     * @param false|Sort $sort Sort definition, or `false` to keep the order of the query.
      */
     private function provider(ActiveQuery $query, array $pagination, Sort|false $sort): ActiveDataProvider
     {

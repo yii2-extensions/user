@@ -41,6 +41,7 @@ final class OperationTest extends TestCase
             }
         }
     }
+
     public function testAllowBlockOnlyForAccountsThatAreNotBlocked(): void
     {
         self::assertTrue(
