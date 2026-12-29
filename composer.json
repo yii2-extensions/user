@@ -44,7 +44,7 @@
         "phpstan/phpstan": "^2.2",
         "phpstan/phpstan-phpunit": "^2.0",
         "phpstan/phpstan-strict-rules": "^2.0.3",
-        "phpunit/phpunit": "^12.5",
+        "phpunit/phpunit": "^13.5",
         "yii2-extensions/phpstan": "^0.7"
     },
     "suggest": {
